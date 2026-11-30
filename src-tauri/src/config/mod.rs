@@ -44,3 +44,37 @@ pub fn generate_sample_config(project_name: &str) -> String {
 
     serde_json::to_string_pretty(&config).unwrap_or_default()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_generate_sample_config() {
+        let sample = generate_sample_config("test-app");
+        assert!(sample.contains("test-app"));
+        assert!(sample.contains("node"));
+        assert!(sample.contains("20.11.0"));
+    }
+
+    #[test]
+    fn test_parse_valid_json_config() {
+        let json = r#"{
+            "name": "frontend-service",
+            "runtimes": {
+                "node": "18.19.0",
+                "python": "3.11.8"
+            }
+        }"#;
+        let config: ProjectConfig = serde_json::from_str(json).unwrap();
+        assert_eq!(config.name.unwrap(), "frontend-service");
+        assert_eq!(config.runtimes.get("node").unwrap(), "18.19.0");
+        assert_eq!(config.runtimes.get("python").unwrap(), "3.11.8");
+    }
+
+    #[test]
+    fn test_find_project_config_non_existent() {
+        let temp = std::env::temp_dir().join("non_existent_project_12345");
+        assert!(find_project_config(&temp).is_none());
+    }
+}
