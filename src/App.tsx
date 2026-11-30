@@ -87,7 +87,13 @@ function App() {
                   v0.3.0
                 </span>
               </h1>
-              <p className="text-xs text-gray-400">Sandboxed Symlink Runtime Engine</p>
+              <div className="flex items-center space-x-2 mt-0.5">
+                <p className="text-xs text-gray-400">Sandboxed Symlink Runtime Engine</p>
+                <span className="inline-flex items-center space-x-1.5 text-[10px] text-green-400 bg-green-500/10 px-2 py-0.5 rounded-full border border-green-500/20 font-mono">
+                  <span className="w-1.5 h-1.5 rounded-full bg-green-400 animate-pulse" />
+                  <span>{runtimes.filter((r) => r.is_active).length} active</span>
+                </span>
+              </div>
             </div>
           </div>
 
