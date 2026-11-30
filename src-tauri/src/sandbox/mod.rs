@@ -157,4 +157,21 @@ mod tests {
         let profiles = detect_shell_profiles(&temp);
         assert!(profiles.is_empty() || !profiles.is_empty());
     }
+
+    #[test]
+    fn test_get_default_aliases_for_tool() {
+        let node_aliases = get_default_aliases_for_tool("node");
+        assert!(node_aliases.iter().any(|a| a.alias_name == "npm"));
+        assert!(node_aliases.iter().any(|a| a.alias_name == "npx"));
+
+        let py_aliases = get_default_aliases_for_tool("python");
+        assert!(py_aliases.iter().any(|a| a.alias_name == "pip"));
+        assert!(py_aliases.iter().any(|a| a.alias_name == "python3"));
+
+        let rust_aliases = get_default_aliases_for_tool("rust");
+        assert!(rust_aliases.iter().any(|a| a.alias_name == "cargo"));
+
+        let unknown = get_default_aliases_for_tool("unknown_tool");
+        assert!(unknown.is_empty());
+    }
 }
