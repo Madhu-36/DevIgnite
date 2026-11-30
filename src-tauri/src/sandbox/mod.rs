@@ -110,6 +110,35 @@ pub fn generate_shell_export_snippet(bin_dir: &Path) -> String {
     format!("\n# DevIgnite Sandboxed Bin Directory\nexport PATH=\"{}:$PATH\"\n", bin_dir.display())
 }
 
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct RuntimeAlias {
+    pub tool_name: String,
+    pub binary_name: String,
+    pub alias_name: String,
+}
+
+pub fn get_default_aliases_for_tool(tool: &str) -> Vec<RuntimeAlias> {
+    match tool.to_lowercase().as_str() {
+        "node" => vec![
+            RuntimeAlias { tool_name: "node".into(), binary_name: "npm".into(), alias_name: "npm".into() },
+            RuntimeAlias { tool_name: "node".into(), binary_name: "npx".into(), alias_name: "npx".into() },
+        ],
+        "python" => vec![
+            RuntimeAlias { tool_name: "python".into(), binary_name: "python".into(), alias_name: "python3".into() },
+            RuntimeAlias { tool_name: "python".into(), binary_name: "pip".into(), alias_name: "pip".into() },
+            RuntimeAlias { tool_name: "python".into(), binary_name: "pip".into(), alias_name: "pip3".into() },
+        ],
+        "go" => vec![
+            RuntimeAlias { tool_name: "go".into(), binary_name: "gofmt".into(), alias_name: "gofmt".into() },
+        ],
+        "rust" => vec![
+            RuntimeAlias { tool_name: "rust".into(), binary_name: "cargo".into(), alias_name: "cargo".into() },
+            RuntimeAlias { tool_name: "rust".into(), binary_name: "rustc".into(), alias_name: "rustc".into() },
+        ],
+        _ => Vec::new(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
