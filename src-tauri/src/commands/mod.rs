@@ -344,3 +344,20 @@ pub async fn install_runtimes_batch(
 
     Ok(BatchInstallResult { installed, failed })
 }
+
+#[tauri::command]
+pub async fn import_runtimes_config(
+    json_manifest: String,
+    state: State<'_, DbState>,
+) -> Result<BatchInstallResult> {
+    let payload: ConfigExportPayload = serde_json::from_str(&json_manifest)
+        .map_err(|e| crate::error::AppError::ConfigNotFound(format!("Invalid manifest JSON: {}", e)))?;
+
+    let requests: Vec<(String, String)> = payload
+        .runtimes
+        .into_iter()
+        .map(|r| (r.tool_name, r.version))
+        .collect();
+
+    install_runtimes_batch(requests, state).await
+}
