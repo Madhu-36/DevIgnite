@@ -68,3 +68,8 @@ export interface SwitchHistoryEntry {
   version: string;
   switched_at: string;
 }
+
+export interface ProjectConfig {
+  name?: string;
+  runtimes: Record<string, string>;
+}
