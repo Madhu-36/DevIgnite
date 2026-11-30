@@ -79,3 +79,17 @@ export interface RuntimeAlias {
   binary_name: string;
   alias_name: string;
 }
+
+export interface ConnectionTestResult {
+  url: string;
+  reachable: boolean;
+  status_code: number | null;
+  latency_ms: number;
+}
+
+export interface NetworkMirror {
+  name: string;
+  tool: string;
+  url: string;
+  region: string;
+}
