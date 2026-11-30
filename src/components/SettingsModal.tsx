@@ -20,6 +20,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const [testingNetwork, setTestingNetwork] = useState(false);
   const [networkStatus, setNetworkStatus] = useState<ConnectionTestResult | null>(null);
 
+  const [importJson, setImportJson] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [importSuccess, setImportSuccess] = useState<string | null>(null);
+
+  const handleImport = async () => {
+    if (!importJson.trim()) return;
+    setImporting(true);
+    setImportSuccess(null);
+    try {
+      await invoke('import_runtimes_config', { jsonManifest: importJson });
+      setImportSuccess('Manifest runtimes imported successfully!');
+      setImportJson('');
+      useDevIgniteStore.getState().fetchRuntimes();
+    } catch (e) {
+      console.error(e);
+      setImportSuccess('Import failed. Please check JSON format.');
+    } finally {
+      setImporting(false);
+    }
+  };
+
   useEffect(() => {
     if (isOpen) {
       invoke<string>('get_system_config', { key: 'auto_doctor' })
@@ -163,6 +184,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
             />
           </div>
         )}
+
+        {/* Import Manifest Section */}
+        <div className="space-y-2 pt-2 border-t border-gray-700">
+          <p className="text-xs font-medium text-gray-300">Import Runtime Manifest JSON:</p>
+          <textarea
+            value={importJson}
+            onChange={(e) => setImportJson(e.target.value)}
+            placeholder="Paste exported DevIgnite manifest JSON here..."
+            className="w-full h-16 p-2 text-xs bg-gray-950 font-mono text-gray-200 rounded border border-gray-700 resize-none focus:outline-none focus:border-blue-500"
+          />
+          <div className="flex items-center justify-between">
+            {importSuccess && (
+              <span className="text-[11px] text-green-400">{importSuccess}</span>
+            )}
+            <button
+              onClick={handleImport}
+              disabled={importing || !importJson.trim()}
+              className="ml-auto px-3 py-1 bg-gray-800 hover:bg-gray-700 text-xs font-medium text-white rounded border border-gray-700 transition-colors disabled:opacity-50"
+            >
+              {importing ? 'Importing...' : 'Import Runtimes'}
+            </button>
+          </div>
+        </div>
 
         <div className="flex justify-end space-x-3 pt-4 border-t border-gray-700">
           <button
