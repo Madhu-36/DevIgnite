@@ -1,16 +1,27 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, CheckCircle, ShieldAlert, Wrench, RefreshCw, Check, X } from 'lucide-react';
+import { Activity, CheckCircle, ShieldAlert, Wrench, RefreshCw, Check, X, ShieldCheck } from 'lucide-react';
 import { useDevIgniteStore } from '../store/useDevIgniteStore';
 import { invoke } from '@tauri-apps/api/core';
-import { AutoFixResult } from '../types';
+import { AutoFixResult, SecurityAuditReport } from '../types';
 
 export const DoctorPanel: React.FC = () => {
   const { diagnostics, runDiagnostics, isLoading } = useDevIgniteStore();
   const [isFixing, setIsFixing] = useState(false);
   const [fixResult, setFixResult] = useState<AutoFixResult | null>(null);
+  const [securityAudit, setSecurityAudit] = useState<SecurityAuditReport | null>(null);
+
+  const fetchSecurityAudit = async () => {
+    try {
+      const report = await invoke<SecurityAuditReport>('get_security_audit_report');
+      setSecurityAudit(report);
+    } catch (e) {
+      console.error(e);
+    }
+  };
 
   useEffect(() => {
     runDiagnostics();
+    fetchSecurityAudit();
   }, [runDiagnostics]);
 
   const handleAutoFix = async () => {
@@ -20,6 +31,7 @@ export const DoctorPanel: React.FC = () => {
       const res = await invoke<AutoFixResult>('auto_fix_diagnostics_cmd');
       setFixResult(res);
       await runDiagnostics();
+      await fetchSecurityAudit();
     } catch (e) {
       console.error('Auto-fix failed:', e);
     } finally {
@@ -139,6 +151,29 @@ export const DoctorPanel: React.FC = () => {
               </ul>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Security EOL Advisories */}
+      {securityAudit && !securityAudit.is_secure && (
+        <div className="mt-4 p-4 bg-orange-950/40 border border-orange-800/60 rounded-lg space-y-2">
+          <div className="flex items-center space-x-2 text-orange-400 text-xs font-semibold">
+            <ShieldCheck size={15} />
+            <span>Security Advisories ({securityAudit.alerts.length})</span>
+          </div>
+          <div className="space-y-1.5">
+            {securityAudit.alerts.map((alert, idx) => (
+              <div key={idx} className="text-xs text-gray-300 bg-gray-900/60 p-2 rounded border border-gray-800">
+                <div className="flex items-center justify-between font-medium">
+                  <span className="text-white">{alert.title}</span>
+                  <span className="text-[10px] text-orange-400 font-mono uppercase bg-orange-500/10 px-1.5 py-0.5 rounded">
+                    {alert.severity}
+                  </span>
+                </div>
+                <p className="text-[11px] text-gray-400 mt-1">{alert.recommendation}</p>
+              </div>
+            ))}
+          </div>
         </div>
       )}
     </div>
