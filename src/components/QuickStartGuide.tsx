@@ -1,11 +1,18 @@
-import React from 'react';
-import { Terminal, ShieldCheck, Zap, Sparkles } from 'lucide-react';
+import React, { useState } from 'react';
+import { Terminal, ShieldCheck, Zap, Sparkles, Copy, Check } from 'lucide-react';
 
 interface Props {
   onOpenBrowse?: () => void;
 }
 
 export const QuickStartGuide: React.FC<Props> = ({ onOpenBrowse }) => {
+  const [copied, setCopied] = useState(false);
+
+  const copyVerifyCommand = () => {
+    navigator.clipboard.writeText('node -v && python --version && go version');
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
   return (
     <div className="bg-gray-900/60 border border-gray-800 rounded-xl p-5 space-y-4">
       <div className="flex items-center justify-between">
@@ -53,6 +60,21 @@ export const QuickStartGuide: React.FC<Props> = ({ onOpenBrowse }) => {
             Click activate to route symlinks instantly into your active terminal sessions.
           </p>
         </div>
+      </div>
+
+      <div className="bg-gray-950 p-2.5 rounded-lg border border-gray-800 flex items-center justify-between text-xs">
+        <div className="flex items-center space-x-2 text-gray-400 font-mono text-[11px]">
+          <span className="text-gray-500">$</span>
+          <span>node -v && python --version && go version</span>
+        </div>
+        <button
+          onClick={copyVerifyCommand}
+          className="flex items-center space-x-1 text-gray-400 hover:text-white transition-colors"
+          title="Copy command"
+        >
+          {copied ? <Check size={13} className="text-green-400" /> : <Copy size={13} />}
+          <span className="text-[11px]">{copied ? 'Copied' : 'Copy'}</span>
+        </button>
       </div>
     </div>
   );
