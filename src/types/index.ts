@@ -73,3 +73,9 @@ export interface ProjectConfig {
   name?: string;
   runtimes: Record<string, string>;
 }
+
+export interface RuntimeAlias {
+  tool_name: string;
+  binary_name: string;
+  alias_name: string;
+}
