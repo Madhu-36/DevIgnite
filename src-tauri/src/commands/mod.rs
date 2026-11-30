@@ -362,6 +362,31 @@ pub async fn import_runtimes_config(
     install_runtimes_batch(requests, state).await
 }
 
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct SecurityAuditReport {
+    pub total_scanned: usize,
+    pub alerts: Vec<crate::doctor::VulnerabilityAlert>,
+    pub is_secure: bool,
+}
+
+#[tauri::command]
+pub fn get_security_audit_report(state: State<'_, DbState>) -> Result<SecurityAuditReport> {
+    let runtimes = get_installed_runtimes(state)?;
+    let mut alerts = Vec::new();
+
+    for rt in &runtimes {
+        let tool_alerts = crate::doctor::check_runtime_advisories(&rt.tool_name, &rt.version);
+        alerts.extend(tool_alerts);
+    }
+
+    let is_secure = alerts.is_empty();
+    Ok(SecurityAuditReport {
+        total_scanned: runtimes.len(),
+        alerts,
+        is_secure,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
