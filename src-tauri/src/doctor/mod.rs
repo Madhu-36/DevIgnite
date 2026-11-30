@@ -144,3 +144,29 @@ pub fn fix_broken_symlinks(bin_dir: &PathBuf) -> Result<AutoFixResult> {
         success,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_check_runtime_advisories_eol_node() {
+        let alerts = check_runtime_advisories("node", "14.21.3");
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].severity, "High");
+        assert!(alerts[0].title.contains("End-of-Life"));
+
+        let secure = check_runtime_advisories("node", "20.11.0");
+        assert!(secure.is_empty());
+    }
+
+    #[test]
+    fn test_check_runtime_advisories_eol_python() {
+        let alerts = check_runtime_advisories("python", "3.7.9");
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].severity, "High");
+
+        let secure = check_runtime_advisories("python", "3.12.1");
+        assert!(secure.is_empty());
+    }
+}
