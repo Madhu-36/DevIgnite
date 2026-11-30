@@ -6,6 +6,7 @@ pub mod doctor;
 pub mod error;
 pub mod installer;
 pub mod sandbox;
+pub mod tray;
 
 use db::DbState;
 
