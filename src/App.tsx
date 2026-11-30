@@ -6,11 +6,23 @@ import { SearchBar } from './components/SearchBar';
 import { SettingsModal } from './components/SettingsModal';
 import { AvailableVersionsModal } from './components/AvailableVersionsModal';
 import { UsageHistoryModal } from './components/UsageHistoryModal';
+import { BatchInstallModal } from './components/BatchInstallModal';
+import { RuntimeAliasesModal } from './components/RuntimeAliasesModal';
 import { DiskUsageBar } from './components/DiskUsageBar';
+import { ProjectProfileCard } from './components/ProjectProfileCard';
 import { QuickStartGuide } from './components/QuickStartGuide';
 import { ToastContainer } from './components/Toast';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
-import { Layers, Settings, RefreshCw, PlusCircle, AlertCircle, Globe, History } from 'lucide-react';
+import {
+  Layers,
+  Settings,
+  RefreshCw,
+  PlusCircle,
+  AlertCircle,
+  Globe,
+  History,
+  Link2,
+} from 'lucide-react';
 import { ToastMessage } from './types';
 
 function App() {
@@ -22,6 +34,8 @@ function App() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
+  const [isBatchOpen, setIsBatchOpen] = useState(false);
+  const [isAliasesOpen, setIsAliasesOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const [inputTool, setInputTool] = useState('');
@@ -108,6 +122,24 @@ function App() {
             </button>
 
             <button
+              onClick={() => setIsBatchOpen(true)}
+              className="flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-gray-300 hover:text-white bg-gray-900 hover:bg-gray-800 border border-gray-800 rounded-lg transition-colors"
+              title="Batch Install"
+            >
+              <Layers size={15} className="text-amber-400" />
+              <span className="hidden sm:inline">Batch</span>
+            </button>
+
+            <button
+              onClick={() => setIsAliasesOpen(true)}
+              className="flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-gray-300 hover:text-white bg-gray-900 hover:bg-gray-800 border border-gray-800 rounded-lg transition-colors"
+              title="Binary Aliases"
+            >
+              <Link2 size={15} className="text-green-400" />
+              <span className="hidden sm:inline">Aliases</span>
+            </button>
+
+            <button
               onClick={() => setIsHistoryOpen(true)}
               className="flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-gray-300 hover:text-white bg-gray-900 hover:bg-gray-800 border border-gray-800 rounded-lg transition-colors"
               title="Audit Log"
@@ -157,7 +189,7 @@ function App() {
 
         {/* Main Workspace */}
         <main className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-          {/* Left Column: Runtimes & Installer */}
+          {/* Left Column: Runtimes, Project Profiles & Installer */}
           <div className="lg:col-span-7 space-y-6">
             <div className="flex items-center justify-between">
               <h2 className="text-lg font-semibold text-gray-200">Installed Runtimes</h2>
@@ -207,6 +239,9 @@ function App() {
               </div>
             </div>
 
+            {/* Active Project Environment Profile */}
+            <ProjectProfileCard />
+
             {/* Search and Filters */}
             <SearchBar
               searchQuery={searchQuery}
@@ -251,6 +286,8 @@ function App() {
         onClose={() => setIsCatalogOpen(false)}
         onInstalled={(t, v) => addToast(`Installed ${t} v${v}`, 'success')}
       />
+      <BatchInstallModal isOpen={isBatchOpen} onClose={() => setIsBatchOpen(false)} />
+      <RuntimeAliasesModal isOpen={isAliasesOpen} onClose={() => setIsAliasesOpen(false)} />
       <UsageHistoryModal isOpen={isHistoryOpen} onClose={() => setIsHistoryOpen(false)} />
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
     </div>
