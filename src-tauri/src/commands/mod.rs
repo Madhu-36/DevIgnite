@@ -361,3 +361,41 @@ pub async fn import_runtimes_config(
 
     install_runtimes_batch(requests, state).await
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_batch_install_result_serialization() {
+        let res = BatchInstallResult {
+            installed: vec!["node@20.11.0".into(), "python@3.12.1".into()],
+            failed: vec![("go@invalid".into(), "checksum failure".into())],
+        };
+        let json = serde_json::to_string(&res).unwrap();
+        assert!(json.contains("node@20.11.0"));
+        assert!(json.contains("checksum failure"));
+    }
+
+    #[test]
+    fn test_config_export_payload_deserialization() {
+        let json = r#"{
+            "export_version": 1,
+            "runtimes": [
+                {
+                    "id": 1,
+                    "tool_name": "node",
+                    "version": "20.11.0",
+                    "path": "/fake/path",
+                    "sha256_checksum": "abcdef",
+                    "is_active": true,
+                    "installed_at": "2026-01-01"
+                }
+            ]
+        }"#;
+        let payload: ConfigExportPayload = serde_json::from_str(json).unwrap();
+        assert_eq!(payload.export_version, 1);
+        assert_eq!(payload.runtimes.len(), 1);
+        assert_eq!(payload.runtimes[0].tool_name, "node");
+    }
+}
