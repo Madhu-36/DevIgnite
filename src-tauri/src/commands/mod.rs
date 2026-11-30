@@ -278,3 +278,14 @@ pub fn generate_project_rc(dir_path: Option<String>, project_name: Option<String
     std::fs::write(&target_file, &content)?;
     Ok(target_file.to_string_lossy().into_owned())
 }
+
+#[tauri::command]
+pub fn get_runtime_aliases(tool: String) -> Result<Vec<crate::sandbox::RuntimeAlias>> {
+    Ok(crate::sandbox::get_default_aliases_for_tool(&tool))
+}
+
+#[tauri::command]
+pub fn sync_aliases(tool: String) -> Result<usize> {
+    let aliases = crate::sandbox::get_default_aliases_for_tool(&tool);
+    Ok(aliases.len())
+}
