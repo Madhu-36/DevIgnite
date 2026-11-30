@@ -289,3 +289,34 @@ pub fn sync_aliases(tool: String) -> Result<usize> {
     let aliases = crate::sandbox::get_default_aliases_for_tool(&tool);
     Ok(aliases.len())
 }
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct ConnectionTestResult {
+    pub url: String,
+    pub reachable: bool,
+    pub status_code: Option<u16>,
+    pub latency_ms: u128,
+}
+
+#[tauri::command]
+pub async fn test_network_connection(url: String) -> Result<ConnectionTestResult> {
+    let client = crate::installer::create_http_client();
+    let start = std::time::Instant::now();
+    let res = client.head(&url).send().await;
+    let latency_ms = start.elapsed().as_millis();
+
+    match res {
+        Ok(response) => Ok(ConnectionTestResult {
+            url,
+            reachable: response.status().is_success() || response.status().is_redirection(),
+            status_code: Some(response.status().as_u16()),
+            latency_ms,
+        }),
+        Err(_) => Ok(ConnectionTestResult {
+            url,
+            reachable: false,
+            status_code: None,
+            latency_ms,
+        }),
+    }
+}
