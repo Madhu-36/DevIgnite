@@ -156,3 +156,32 @@ pub fn unpack_archive(archive_path: &PathBuf, dest_dir: &PathBuf) -> Result<()> 
 
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_resolve_mirror_url_none() {
+        let url = "https://nodejs.org/dist/v20.11.0/node-v20.11.0-win-x64.zip";
+        let resolved = resolve_mirror_url("node", url, None);
+        assert_eq!(resolved, url);
+    }
+
+    #[test]
+    fn test_resolve_mirror_url_custom() {
+        let url = "https://nodejs.org/dist/v20.11.0/node-v20.11.0-win-x64.zip";
+        let resolved = resolve_mirror_url("node", url, Some("https://npmmirror.com/mirrors/node/"));
+        assert_eq!(
+            resolved,
+            "https://npmmirror.com/mirrors/node/v20.11.0/node-v20.11.0-win-x64.zip"
+        );
+    }
+
+    #[test]
+    fn test_resolve_mirror_url_non_matching_tool() {
+        let url = "https://golang.org/dl/go1.22.0.windows-amd64.zip";
+        let resolved = resolve_mirror_url("go", url, Some("https://npmmirror.com/mirrors/node/"));
+        assert_eq!(resolved, url);
+    }
+}
