@@ -93,3 +93,17 @@ export interface NetworkMirror {
   url: string;
   region: string;
 }
+
+export interface VulnerabilityAlert {
+  tool_name: string;
+  version: string;
+  severity: 'High' | 'Medium' | 'Info';
+  title: string;
+  recommendation: string;
+}
+
+export interface SecurityAuditReport {
+  total_scanned: number;
+  alerts: VulnerabilityAlert[];
+  is_secure: boolean;
+}
