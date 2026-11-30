@@ -43,12 +43,29 @@ pub fn get_known_checksum(tool: &str, version: &str, os: &str, arch: &str) -> Op
     }
 }
 
+pub fn resolve_mirror_url(tool: &str, original_url: &str, mirror_base: Option<&str>) -> String {
+    if let Some(base) = mirror_base {
+        let trimmed = base.trim().trim_end_matches('/');
+        if !trimmed.is_empty() && tool == "node" && original_url.contains("nodejs.org/dist") {
+            return original_url.replace("https://nodejs.org/dist", trimmed);
+        }
+    }
+    original_url.to_string()
+}
+
+pub fn create_http_client() -> Client {
+    Client::builder()
+        .timeout(std::time::Duration::from_secs(60))
+        .build()
+        .unwrap_or_else(|_| Client::new())
+}
+
 pub async fn download_and_verify(
     url: &str,
     output_path: &PathBuf,
     expected_sha256: Option<&str>,
 ) -> Result<()> {
-    let client = Client::new();
+    let client = create_http_client();
     let res = client.get(url).send().await?.error_for_status()?;
 
     let mut file = File::create(output_path).await?;
