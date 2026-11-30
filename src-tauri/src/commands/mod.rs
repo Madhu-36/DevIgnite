@@ -249,3 +249,32 @@ pub fn optimize_database(state: State<'_, DbState>) -> Result<String> {
     conn.execute_batch("VACUUM; PRAGMA integrity_check;")?;
     Ok("Database vacuumed and integrity verified successfully".into())
 }
+
+#[tauri::command]
+pub fn get_project_env_config(dir_path: Option<String>) -> Result<Option<crate::config::ProjectConfig>> {
+    let path = match dir_path {
+        Some(d) => std::path::PathBuf::from(d),
+        None => std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
+    };
+
+    if let Some(config_file) = crate::config::find_project_config(&path) {
+        let cfg = crate::config::parse_project_config(&config_file)?;
+        Ok(Some(cfg))
+    } else {
+        Ok(None)
+    }
+}
+
+#[tauri::command]
+pub fn generate_project_rc(dir_path: Option<String>, project_name: Option<String>) -> Result<String> {
+    let path = match dir_path {
+        Some(d) => std::path::PathBuf::from(d),
+        None => std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
+    };
+
+    let name = project_name.unwrap_or_else(|| "my-project".into());
+    let content = crate::config::generate_sample_config(&name);
+    let target_file = path.join(".devigniterc.json");
+    std::fs::write(&target_file, &content)?;
+    Ok(target_file.to_string_lossy().into_owned())
+}
