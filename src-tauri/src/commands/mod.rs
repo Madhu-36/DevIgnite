@@ -320,3 +320,27 @@ pub async fn test_network_connection(url: String) -> Result<ConnectionTestResult
         }),
     }
 }
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct BatchInstallResult {
+    pub installed: Vec<String>,
+    pub failed: Vec<(String, String)>,
+}
+
+#[tauri::command]
+pub async fn install_runtimes_batch(
+    requests: Vec<(String, String)>,
+    state: State<'_, DbState>,
+) -> Result<BatchInstallResult> {
+    let mut installed = Vec::new();
+    let mut failed = Vec::new();
+
+    for (tool, version) in requests {
+        match install_runtime(tool.clone(), version.clone(), state.clone()).await {
+            Ok(_) => installed.push(format!("{}@{}", tool, version)),
+            Err(e) => failed.push((format!("{}@{}", tool, version), e.to_string())),
+        }
+    }
+
+    Ok(BatchInstallResult { installed, failed })
+}
