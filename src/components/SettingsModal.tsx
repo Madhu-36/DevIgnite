@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal';
 import { invoke } from '@tauri-apps/api/core';
-import { Trash2, Download, Save } from 'lucide-react';
+import { Trash2, Download, Save, Wifi, CheckCircle2, AlertCircle } from 'lucide-react';
 import { useDevIgniteStore } from '../store/useDevIgniteStore';
+import { ConnectionTestResult } from '../types';
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -16,6 +17,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const [isSaving, setIsSaving] = useState(false);
   const [exportedJson, setExportedJson] = useState<string | null>(null);
 
+  const [testingNetwork, setTestingNetwork] = useState(false);
+  const [networkStatus, setNetworkStatus] = useState<ConnectionTestResult | null>(null);
+
   useEffect(() => {
     if (isOpen) {
       invoke<string>('get_system_config', { key: 'auto_doctor' })
@@ -26,6 +30,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
         .catch(() => {});
     }
   }, [isOpen]);
+
+  const testConnection = async () => {
+    setTestingNetwork(true);
+    setNetworkStatus(null);
+    try {
+      const res = await invoke<ConnectionTestResult>('test_network_connection', {
+        url: 'https://nodejs.org',
+      });
+      setNetworkStatus(res);
+    } catch {
+      setNetworkStatus({ url: 'https://nodejs.org', reachable: false, status_code: null, latency_ms: 0 });
+    } finally {
+      setTestingNetwork(false);
+    }
+  };
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -78,6 +97,42 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               className="w-4 h-4 text-blue-600 rounded bg-gray-700 border-gray-600 focus:ring-blue-500"
             />
           </label>
+
+          {/* Network & Mirror Diagnostics */}
+          <div className="p-3 bg-gray-900/60 rounded-lg border border-gray-700 space-y-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-white flex items-center space-x-1.5">
+                  <Wifi size={14} className="text-blue-400" />
+                  <span>Network Download Diagnostics</span>
+                </p>
+                <p className="text-xs text-gray-400">Verify upstream release server reachability</p>
+              </div>
+              <button
+                onClick={testConnection}
+                disabled={testingNetwork}
+                className="px-2.5 py-1 bg-gray-800 hover:bg-gray-700 text-xs text-blue-400 rounded border border-gray-700 transition-colors disabled:opacity-50"
+              >
+                {testingNetwork ? 'Pinging...' : 'Test Mirror'}
+              </button>
+            </div>
+
+            {networkStatus && (
+              <div
+                className={`p-2 rounded text-xs flex items-center justify-between ${
+                  networkStatus.reachable
+                    ? 'bg-green-950/40 border border-green-800/60 text-green-300'
+                    : 'bg-red-950/40 border border-red-800/60 text-red-300'
+                }`}
+              >
+                <div className="flex items-center space-x-1.5">
+                  {networkStatus.reachable ? <CheckCircle2 size={13} /> : <AlertCircle size={13} />}
+                  <span>{networkStatus.reachable ? 'Reachable' : 'Unreachable'}</span>
+                </div>
+                <span className="font-mono text-[11px]">{networkStatus.latency_ms} ms</span>
+              </div>
+            )}
+          </div>
         </div>
 
         <div className="pt-4 border-t border-gray-700 flex justify-between items-center">
