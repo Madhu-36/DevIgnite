@@ -555,6 +555,63 @@ pub fn get_pinned_versions(state: State<'_, DbState>) -> Result<Vec<crate::db::R
     crate::db::list_pinned_versions(&conn)
 }
 
+#[tauri::command]
+pub fn get_activity_logs(
+    limit: Option<i64>,
+    state: State<'_, DbState>,
+) -> Result<Vec<crate::db::ActivityLogEntry>> {
+    let conn = state.conn.lock().map_err(|e| {
+        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
+    })?;
+    crate::db::list_activity_logs(&conn, limit.unwrap_or(50))
+}
+
+#[tauri::command]
+pub fn get_shell_init_script(shell: String, state: State<'_, DbState>) -> Result<String> {
+    let bin_dir = crate::cli::get_devignite_root().join("bin");
+    let conn = state.conn.lock().map_err(|e| {
+        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
+    })?;
+    let env_vars = crate::db::list_env_vars(&conn, Some("global"))?;
+    let pairs: Vec<(String, String)> = env_vars
+        .into_iter()
+        .map(|v| (v.var_key, v.var_value))
+        .collect();
+    Ok(crate::sandbox::generate_shell_init_script(&shell, &bin_dir, &pairs))
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct DiagnosticsExportBundle {
+    pub os: String,
+    pub arch: String,
+    pub app_version: String,
+    pub diagnostics: DiagnosticReport,
+    pub path_status: PathStatus,
+    pub security_audit: SecurityAuditReport,
+    pub disk_usage: crate::db::DiskUsageStats,
+}
+
+#[tauri::command]
+pub fn export_diagnostics_report(state: State<'_, DbState>) -> Result<String> {
+    let diagnostics = run_diagnostics_cmd()?;
+    let path_status = get_system_path_status()?;
+    let security_audit = get_security_audit_report(state)?;
+    let disk_usage = get_disk_usage_stats()?;
+
+    let bundle = DiagnosticsExportBundle {
+        os: std::env::consts::OS.to_string(),
+        arch: std::env::consts::ARCH.to_string(),
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        diagnostics,
+        path_status,
+        security_audit,
+        disk_usage,
+    };
+
+    serde_json::to_string_pretty(&bundle)
+        .map_err(|e| crate::error::AppError::Unknown(e.into()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
