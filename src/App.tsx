@@ -8,6 +8,8 @@ import { AvailableVersionsModal } from './components/AvailableVersionsModal';
 import { UsageHistoryModal } from './components/UsageHistoryModal';
 import { BatchInstallModal } from './components/BatchInstallModal';
 import { RuntimeAliasesModal } from './components/RuntimeAliasesModal';
+import { EnvVarsModal } from './components/EnvVarsModal';
+import { ShellSetupModal } from './components/ShellSetupModal';
 import { DiskUsageBar } from './components/DiskUsageBar';
 import { ProjectProfileCard } from './components/ProjectProfileCard';
 import { QuickStartGuide } from './components/QuickStartGuide';
@@ -22,12 +24,21 @@ import {
   Globe,
   History,
   Link2,
+  KeyRound,
+  Terminal,
 } from 'lucide-react';
 import { ToastMessage } from './types';
 
 function App() {
-  const { runtimes, fetchRuntimes, installRuntime, isLoading, errorMessage, setErrorMessage } =
-    useDevIgniteStore();
+  const {
+    runtimes,
+    fetchRuntimes,
+    fetchPinnedVersions,
+    installRuntime,
+    isLoading,
+    errorMessage,
+    setErrorMessage,
+  } = useDevIgniteStore();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTool, setSelectedTool] = useState('all');
@@ -36,6 +47,8 @@ function App() {
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
   const [isBatchOpen, setIsBatchOpen] = useState(false);
   const [isAliasesOpen, setIsAliasesOpen] = useState(false);
+  const [isEnvVarsOpen, setIsEnvVarsOpen] = useState(false);
+  const [isShellSetupOpen, setIsShellSetupOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const [inputTool, setInputTool] = useState('');
@@ -52,7 +65,8 @@ function App() {
 
   useEffect(() => {
     fetchRuntimes();
-  }, [fetchRuntimes]);
+    fetchPinnedVersions();
+  }, [fetchRuntimes, fetchPinnedVersions]);
 
   useKeyboardShortcuts({
     onRefresh: () => {
@@ -98,7 +112,7 @@ function App() {
               <h1 className="text-2xl font-bold tracking-tight text-white flex items-center space-x-2">
                 <span>DevIgnite</span>
                 <span className="text-xs px-2 py-0.5 bg-blue-900/50 text-blue-300 border border-blue-800 rounded-full font-mono">
-                  v0.3.0
+                  v0.4.0
                 </span>
               </h1>
               <div className="flex items-center space-x-2 mt-0.5">
@@ -137,6 +151,24 @@ function App() {
             >
               <Link2 size={15} className="text-green-400" />
               <span className="hidden sm:inline">Aliases</span>
+            </button>
+
+            <button
+              onClick={() => setIsEnvVarsOpen(true)}
+              className="flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-gray-300 hover:text-white bg-gray-900 hover:bg-gray-800 border border-gray-800 rounded-lg transition-colors"
+              title="Sandboxed Environment Variables"
+            >
+              <KeyRound size={15} className="text-cyan-400" />
+              <span className="hidden md:inline">Env Vars</span>
+            </button>
+
+            <button
+              onClick={() => setIsShellSetupOpen(true)}
+              className="flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-gray-300 hover:text-white bg-gray-900 hover:bg-gray-800 border border-gray-800 rounded-lg transition-colors"
+              title="Shell PATH Setup"
+            >
+              <Terminal size={15} className="text-emerald-400" />
+              <span className="hidden md:inline">Shell</span>
             </button>
 
             <button
@@ -288,6 +320,8 @@ function App() {
       />
       <BatchInstallModal isOpen={isBatchOpen} onClose={() => setIsBatchOpen(false)} />
       <RuntimeAliasesModal isOpen={isAliasesOpen} onClose={() => setIsAliasesOpen(false)} />
+      <EnvVarsModal isOpen={isEnvVarsOpen} onClose={() => setIsEnvVarsOpen(false)} />
+      <ShellSetupModal isOpen={isShellSetupOpen} onClose={() => setIsShellSetupOpen(false)} />
       <UsageHistoryModal isOpen={isHistoryOpen} onClose={() => setIsHistoryOpen(false)} />
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
     </div>
