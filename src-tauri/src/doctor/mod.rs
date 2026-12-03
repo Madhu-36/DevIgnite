@@ -60,10 +60,49 @@ pub fn check_runtime_advisories(tool: &str, version: &str) -> Vec<VulnerabilityA
     alerts
 }
 
+pub fn check_in_path(bin_dir: &std::path::Path) -> bool {
+    let bin_str = bin_dir.to_string_lossy().to_lowercase();
+    std::env::var("PATH")
+        .map(|val| {
+            std::env::split_paths(&val)
+                .any(|p| p.to_string_lossy().to_lowercase().contains(&bin_str))
+        })
+        .unwrap_or(false)
+}
+
+pub fn check_directory_writable(dir: &std::path::Path) -> bool {
+    if !dir.exists() {
+        return dir.parent().map(check_directory_writable).unwrap_or(false);
+    }
+    let probe = dir.join(".devignite_write_probe.tmp");
+    match std::fs::write(&probe, b"ok") {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+pub fn resolve_first_symlink_target(bin_dir: &std::path::Path) -> Option<String> {
+    let entries = std::fs::read_dir(bin_dir).ok()?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if let Ok(target) = std::fs::read_link(&path) {
+            return Some(format!(
+                "{} -> {}",
+                entry.file_name().to_string_lossy(),
+                target.display()
+            ));
+        }
+    }
+    None
+}
+
 pub fn run_diagnostics(bin_dir: &PathBuf) -> Result<DiagnosticReport> {
     let mut broken_symlinks = Vec::new();
-    let permission_issues = Vec::new();
-    let path_collisions = Vec::new();
+    let mut permission_issues = Vec::new();
+    let mut path_collisions = Vec::new();
 
     if bin_dir.exists() {
         if let Ok(entries) = std::fs::read_dir(bin_dir) {
@@ -78,13 +117,46 @@ pub fn run_diagnostics(bin_dir: &PathBuf) -> Result<DiagnosticReport> {
                 }
             }
         }
+        if !check_directory_writable(bin_dir) {
+            permission_issues.push(format!("Directory not writable: {}", bin_dir.display()));
+        }
     }
 
-    let is_healthy = broken_symlinks.is_empty() && permission_issues.is_empty() && path_collisions.is_empty();
+    let devignite_in_path = check_in_path(bin_dir);
+    let bin_str = bin_dir.to_string_lossy().to_lowercase();
+    if let Ok(path_val) = std::env::var("PATH") {
+        for entry in std::env::split_paths(&path_val) {
+            let entry_str = entry.to_string_lossy().to_lowercase();
+            if entry_str == bin_str {
+                break;
+            }
+            if !entry_str.contains(".devignite")
+                && (entry_str.contains("nodejs")
+                    || entry_str.contains("python")
+                    || entry_str.contains("go\\bin")
+                    || entry_str.contains("go/bin"))
+            {
+                path_collisions.push(entry.to_string_lossy().into_owned());
+            }
+        }
+    }
+
+    let permissions_ok = permission_issues.is_empty();
+    let is_healthy =
+        broken_symlinks.is_empty() && permissions_ok && path_collisions.is_empty();
 
     let mut error_details = Vec::new();
     if !broken_symlinks.is_empty() {
         error_details.push(format!("Broken symlinks detected: {:?}", broken_symlinks));
+    }
+    for issue in &permission_issues {
+        error_details.push(issue.clone());
+    }
+    if !path_collisions.is_empty() {
+        error_details.push(format!(
+            "Global PATH entries shadow DevIgnite: {:?}",
+            path_collisions
+        ));
     }
 
     #[cfg(windows)]
@@ -99,12 +171,14 @@ pub fn run_diagnostics(bin_dir: &PathBuf) -> Result<DiagnosticReport> {
     };
     #[cfg(not(windows))]
     let windows_developer_mode = true;
-    
+
+    let symlink_target = resolve_first_symlink_target(bin_dir);
+
     Ok(DiagnosticReport {
         symlink_healthy: broken_symlinks.is_empty(),
-        symlink_target: None,
-        devignite_in_path: true,
-        permissions_ok: permission_issues.is_empty(),
+        symlink_target,
+        devignite_in_path,
+        permissions_ok,
         error_details,
         auto_fix_available: !broken_symlinks.is_empty(),
         windows_developer_mode,
@@ -168,5 +242,13 @@ mod tests {
 
         let secure = check_runtime_advisories("python", "3.12.1");
         assert!(secure.is_empty());
+    }
+
+    #[test]
+    fn test_check_directory_writable_temp() {
+        let temp = std::env::temp_dir().join("devignite_doctor_perm_test");
+        let _ = std::fs::create_dir_all(&temp);
+        assert!(check_directory_writable(&temp));
+        let _ = std::fs::remove_dir_all(&temp);
     }
 }
