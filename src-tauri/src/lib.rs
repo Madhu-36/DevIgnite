@@ -13,11 +13,11 @@ use db::DbState;
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let devignite_dir = cli::get_devignite_root();
-    
+
     let db_path = devignite_dir.join("devignite.db");
-    
+
     let db_conn = db::init_db(db_path).expect("Failed to initialize database");
-    
+
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .manage(DbState {

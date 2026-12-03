@@ -6,9 +6,12 @@ use tauri::State;
 
 #[tauri::command]
 pub fn get_installed_runtimes(state: State<'_, DbState>) -> Result<Vec<Runtime>> {
-    let conn = state.conn.lock().map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     let mut stmt = conn.prepare("SELECT id, tool_name, version, path, sha256_checksum, is_active, installed_at FROM installed_runtimes")?;
-    
+
     let iter = stmt.query_map([], |row| {
         Ok(Runtime {
             id: row.get(0)?,
@@ -27,20 +30,24 @@ pub fn get_installed_runtimes(state: State<'_, DbState>) -> Result<Vec<Runtime>>
             runtimes.push(runtime);
         }
     }
-    
+
     Ok(runtimes)
 }
 
 #[tauri::command]
-pub async fn install_runtime(name: String, version: String, state: State<'_, DbState>) -> Result<()> {
+pub async fn install_runtime(
+    name: String,
+    version: String,
+    state: State<'_, DbState>,
+) -> Result<()> {
     let devignite_dir = crate::cli::get_devignite_root();
     let cache_dir = devignite_dir.join("cache");
     let runtime_dir = devignite_dir.join("runtimes").join(&name).join(&version);
-    
+
     if !cache_dir.exists() {
         std::fs::create_dir_all(&cache_dir)?;
     }
-    
+
     // Resolve URL (Mocking for now based on Node.js/Python, assuming win-x64)
     let url = match name.as_str() {
         "node" => format!("https://nodejs.org/dist/v{0}/node-v{0}-win-x64.zip", version),
@@ -49,14 +56,17 @@ pub async fn install_runtime(name: String, version: String, state: State<'_, DbS
         "rust" => format!("https://static.rust-lang.org/dist/rust-{0}-x86_64-pc-windows-msvc.tar.gz", version),
         _ => return Err(crate::error::AppError::Installation(format!("Unsupported runtime: {}", name))),
     };
-    
+
     let archive_path = cache_dir.join(format!("{}-{}.zip", name, version));
-    
+
     crate::installer::download_and_verify(&url, &archive_path, None).await?;
     crate::installer::unpack_archive(&archive_path, &runtime_dir)?;
-    
+
     // Insert into DB
-    let conn = state.conn.lock().map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     conn.execute(
         "INSERT INTO installed_runtimes (tool_name, version, path, sha256_checksum, is_active) VALUES (?1, ?2, ?3, ?4, ?5)",
         rusqlite::params![name, version, runtime_dir.to_string_lossy().to_string(), "unknown", false],
@@ -70,18 +80,23 @@ pub fn switch_version(name: String, version: String, state: State<'_, DbState>) 
     let devignite_dir = crate::cli::get_devignite_root();
     let bin_dir = devignite_dir.join("bin");
     let runtime_dir = devignite_dir.join("runtimes").join(&name).join(&version);
-    
+
     // Wire up the symlink
     if runtime_dir.exists() {
         let symlink_path = bin_dir.join(&name);
         crate::sandbox::create_symlink(&runtime_dir, &symlink_path)?;
         crate::sandbox::broadcast_path_change(&bin_dir)?;
-        
-        let conn = state.conn.lock().map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
-        
+
+        let conn = state.conn.lock().map_err(|e| {
+            crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
+        })?;
+
         // Deactivate old
-        conn.execute("UPDATE installed_runtimes SET is_active = 0 WHERE tool_name = ?1", rusqlite::params![name])?;
-        
+        conn.execute(
+            "UPDATE installed_runtimes SET is_active = 0 WHERE tool_name = ?1",
+            rusqlite::params![name],
+        )?;
+
         // Activate new
         conn.execute(
             "UPDATE installed_runtimes SET is_active = 1 WHERE tool_name = ?1 AND version = ?2",
@@ -91,9 +106,11 @@ pub fn switch_version(name: String, version: String, state: State<'_, DbState>) 
         // Log switch history
         let _ = crate::db::log_switch(&conn, &name, &version);
     } else {
-        return Err(crate::error::AppError::Installation("Runtime version not found locally".into()));
+        return Err(crate::error::AppError::Installation(
+            "Runtime version not found locally".into(),
+        ));
     }
-    
+
     Ok(())
 }
 
@@ -101,12 +118,15 @@ pub fn switch_version(name: String, version: String, state: State<'_, DbState>) 
 pub fn uninstall_runtime(name: String, version: String, state: State<'_, DbState>) -> Result<()> {
     let devignite_dir = crate::cli::get_devignite_root();
     let runtime_dir = devignite_dir.join("runtimes").join(&name).join(&version);
-    
+
     if runtime_dir.exists() {
         std::fs::remove_dir_all(&runtime_dir)?;
     }
-    
-    let conn = state.conn.lock().map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     conn.execute(
         "DELETE FROM installed_runtimes WHERE tool_name = ?1 AND version = ?2",
         rusqlite::params![name, version],
@@ -117,15 +137,23 @@ pub fn uninstall_runtime(name: String, version: String, state: State<'_, DbState
 
 #[tauri::command]
 pub fn get_system_config(key: String, state: State<'_, DbState>) -> Result<String> {
-    let conn = state.conn.lock().map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     let mut stmt = conn.prepare("SELECT value FROM system_config WHERE key = ?1")?;
-    let value: String = stmt.query_row(rusqlite::params![key], |row| row.get(0)).unwrap_or_default();
+    let value: String = stmt
+        .query_row(rusqlite::params![key], |row| row.get(0))
+        .unwrap_or_default();
     Ok(value)
 }
 
 #[tauri::command]
 pub fn set_system_config(key: String, value: String, state: State<'_, DbState>) -> Result<()> {
-    let conn = state.conn.lock().map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     conn.execute(
         "INSERT INTO system_config (key, value) VALUES (?1, ?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
         rusqlite::params![key, value],
@@ -165,7 +193,10 @@ pub struct PathStatus {
 
 #[tauri::command]
 pub fn get_system_path_status() -> Result<PathStatus> {
-    let bin_dir_str = crate::cli::get_devignite_root().join("bin").to_string_lossy().to_string();
+    let bin_dir_str = crate::cli::get_devignite_root()
+        .join("bin")
+        .to_string_lossy()
+        .to_string();
 
     let path_var = std::env::var("PATH").unwrap_or_default();
     let entries: Vec<String> = std::env::split_paths(&path_var)
@@ -178,7 +209,11 @@ pub fn get_system_path_status() -> Result<PathStatus> {
     for entry in &entries {
         if !entry.contains(".devignite") {
             let lower = entry.to_lowercase();
-            if lower.contains("nodejs") || lower.contains("python") || lower.contains("go\\bin") || lower.contains("cargo\\bin") {
+            if lower.contains("nodejs")
+                || lower.contains("python")
+                || lower.contains("go\\bin")
+                || lower.contains("cargo\\bin")
+            {
                 potential_collisions.push(entry.clone());
             }
         }
@@ -220,11 +255,17 @@ pub fn get_disk_usage_stats() -> Result<crate::db::DiskUsageStats> {
 }
 
 #[tauri::command]
-pub fn get_switch_history(limit: Option<i64>, state: State<'_, DbState>) -> Result<Vec<crate::db::SwitchHistoryEntry>> {
-    let conn = state.conn.lock().map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+pub fn get_switch_history(
+    limit: Option<i64>,
+    state: State<'_, DbState>,
+) -> Result<Vec<crate::db::SwitchHistoryEntry>> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     let max_limit = limit.unwrap_or(20);
     let mut stmt = conn.prepare("SELECT id, tool_name, version, switched_at FROM runtime_switch_history ORDER BY id DESC LIMIT ?1")?;
-    
+
     let iter = stmt.query_map(rusqlite::params![max_limit], |row| {
         Ok(crate::db::SwitchHistoryEntry {
             id: row.get(0)?,
@@ -245,13 +286,18 @@ pub fn get_switch_history(limit: Option<i64>, state: State<'_, DbState>) -> Resu
 
 #[tauri::command]
 pub fn optimize_database(state: State<'_, DbState>) -> Result<String> {
-    let conn = state.conn.lock().map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     conn.execute_batch("VACUUM; PRAGMA integrity_check;")?;
     Ok("Database vacuumed and integrity verified successfully".into())
 }
 
 #[tauri::command]
-pub fn get_project_env_config(dir_path: Option<String>) -> Result<Option<crate::config::ProjectConfig>> {
+pub fn get_project_env_config(
+    dir_path: Option<String>,
+) -> Result<Option<crate::config::ProjectConfig>> {
     let path = match dir_path {
         Some(d) => std::path::PathBuf::from(d),
         None => std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
@@ -266,7 +312,10 @@ pub fn get_project_env_config(dir_path: Option<String>) -> Result<Option<crate::
 }
 
 #[tauri::command]
-pub fn generate_project_rc(dir_path: Option<String>, project_name: Option<String>) -> Result<String> {
+pub fn generate_project_rc(
+    dir_path: Option<String>,
+    project_name: Option<String>,
+) -> Result<String> {
     let path = match dir_path {
         Some(d) => std::path::PathBuf::from(d),
         None => std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
@@ -350,8 +399,9 @@ pub async fn import_runtimes_config(
     json_manifest: String,
     state: State<'_, DbState>,
 ) -> Result<BatchInstallResult> {
-    let payload: ConfigExportPayload = serde_json::from_str(&json_manifest)
-        .map_err(|e| crate::error::AppError::ConfigNotFound(format!("Invalid manifest JSON: {}", e)))?;
+    let payload: ConfigExportPayload = serde_json::from_str(&json_manifest).map_err(|e| {
+        crate::error::AppError::ConfigNotFound(format!("Invalid manifest JSON: {}", e))
+    })?;
 
     let requests: Vec<(String, String)> = payload
         .runtimes
@@ -420,15 +470,18 @@ pub fn verify_runtime_integrity(
     version: String,
     state: State<'_, DbState>,
 ) -> Result<RuntimeIntegrityResult> {
-    let conn = state.conn.lock().map_err(|e| {
-        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
-    })?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
 
     let mut stmt = conn.prepare(
         "SELECT path, sha256_checksum FROM installed_runtimes WHERE tool_name = ?1 AND version = ?2",
     )?;
-    let row: std::result::Result<(String, String), rusqlite::Error> =
-        stmt.query_row(rusqlite::params![name, version], |r| Ok((r.get(0)?, r.get(1)?)));
+    let row: std::result::Result<(String, String), rusqlite::Error> = stmt
+        .query_row(rusqlite::params![name, version], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        });
 
     match row {
         Ok((path_str, checksum)) => {
@@ -470,9 +523,10 @@ pub fn get_env_vars(
     scope: Option<String>,
     state: State<'_, DbState>,
 ) -> Result<Vec<crate::db::SandboxEnvVar>> {
-    let conn = state.conn.lock().map_err(|e| {
-        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
-    })?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     crate::db::list_env_vars(&conn, scope.as_deref())
 }
 
@@ -496,30 +550,24 @@ pub fn set_env_var(
         scope.trim().to_lowercase()
     };
 
-    let conn = state.conn.lock().map_err(|e| {
-        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
-    })?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     crate::db::upsert_env_var(&conn, &normalized_scope, trimmed_key, &value)
 }
 
 #[tauri::command]
-pub fn delete_env_var(
-    scope: String,
-    key: String,
-    state: State<'_, DbState>,
-) -> Result<()> {
-    let conn = state.conn.lock().map_err(|e| {
-        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
-    })?;
+pub fn delete_env_var(scope: String, key: String, state: State<'_, DbState>) -> Result<()> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     crate::db::remove_env_var(&conn, &scope.trim().to_lowercase(), key.trim())
 }
 
 #[tauri::command]
-pub fn pin_runtime_version(
-    name: String,
-    version: String,
-    state: State<'_, DbState>,
-) -> Result<()> {
+pub fn pin_runtime_version(name: String, version: String, state: State<'_, DbState>) -> Result<()> {
     if !crate::installer::semver::is_valid_semver(&version) {
         return Err(crate::error::AppError::Installation(format!(
             "Invalid semantic version format: {}",
@@ -528,20 +576,27 @@ pub fn pin_runtime_version(
     }
     let tool = name.trim().to_lowercase();
     let ver = version.trim().to_string();
-    let conn = state.conn.lock().map_err(|e| {
-        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
-    })?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     crate::db::pin_version(&conn, &tool, &ver)?;
-    let _ = crate::db::record_activity(&conn, "PIN", &format!("{}@{}", tool, ver), "Pinned default version");
+    let _ = crate::db::record_activity(
+        &conn,
+        "PIN",
+        &format!("{}@{}", tool, ver),
+        "Pinned default version",
+    );
     Ok(())
 }
 
 #[tauri::command]
 pub fn unpin_runtime_version(name: String, state: State<'_, DbState>) -> Result<()> {
     let tool = name.trim().to_lowercase();
-    let conn = state.conn.lock().map_err(|e| {
-        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
-    })?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     crate::db::unpin_version(&conn, &tool)?;
     let _ = crate::db::record_activity(&conn, "UNPIN", &tool, "Removed pinned version");
     Ok(())
@@ -549,9 +604,10 @@ pub fn unpin_runtime_version(name: String, state: State<'_, DbState>) -> Result<
 
 #[tauri::command]
 pub fn get_pinned_versions(state: State<'_, DbState>) -> Result<Vec<crate::db::RuntimePin>> {
-    let conn = state.conn.lock().map_err(|e| {
-        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
-    })?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     crate::db::list_pinned_versions(&conn)
 }
 
@@ -560,24 +616,28 @@ pub fn get_activity_logs(
     limit: Option<i64>,
     state: State<'_, DbState>,
 ) -> Result<Vec<crate::db::ActivityLogEntry>> {
-    let conn = state.conn.lock().map_err(|e| {
-        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
-    })?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     crate::db::list_activity_logs(&conn, limit.unwrap_or(50))
 }
 
 #[tauri::command]
 pub fn get_shell_init_script(shell: String, state: State<'_, DbState>) -> Result<String> {
     let bin_dir = crate::cli::get_devignite_root().join("bin");
-    let conn = state.conn.lock().map_err(|e| {
-        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
-    })?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     let env_vars = crate::db::list_env_vars(&conn, Some("global"))?;
     let pairs: Vec<(String, String)> = env_vars
         .into_iter()
         .map(|v| (v.var_key, v.var_value))
         .collect();
-    Ok(crate::sandbox::generate_shell_init_script(&shell, &bin_dir, &pairs))
+    Ok(crate::sandbox::generate_shell_init_script(
+        &shell, &bin_dir, &pairs,
+    ))
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -608,8 +668,7 @@ pub fn export_diagnostics_report(state: State<'_, DbState>) -> Result<String> {
         disk_usage,
     };
 
-    serde_json::to_string_pretty(&bundle)
-        .map_err(|e| crate::error::AppError::Unknown(e.into()))
+    serde_json::to_string_pretty(&bundle).map_err(|e| crate::error::AppError::Unknown(e.into()))
 }
 
 #[cfg(test)]

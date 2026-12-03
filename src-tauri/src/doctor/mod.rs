@@ -142,8 +142,7 @@ pub fn run_diagnostics(bin_dir: &PathBuf) -> Result<DiagnosticReport> {
     }
 
     let permissions_ok = permission_issues.is_empty();
-    let is_healthy =
-        broken_symlinks.is_empty() && permissions_ok && path_collisions.is_empty();
+    let is_healthy = broken_symlinks.is_empty() && permissions_ok && path_collisions.is_empty();
 
     let mut error_details = Vec::new();
     if !broken_symlinks.is_empty() {
@@ -200,7 +199,8 @@ pub fn fix_broken_symlinks(bin_dir: &PathBuf) -> Result<AutoFixResult> {
                             // Attempt removal of broken symlink
                             let path_str = path.to_string_lossy().to_string();
                             if let Err(e) = std::fs::remove_file(&path) {
-                                remaining_errors.push(format!("Failed to remove {}: {}", path_str, e));
+                                remaining_errors
+                                    .push(format!("Failed to remove {}: {}", path_str, e));
                             } else {
                                 fixed_items.push(path_str);
                             }

@@ -215,9 +215,8 @@ pub fn unpin_version(conn: &Connection, tool: &str) -> Result<()> {
 }
 
 pub fn list_pinned_versions(conn: &Connection) -> Result<Vec<RuntimePin>> {
-    let mut stmt = conn.prepare(
-        "SELECT tool_name, version, pinned_at FROM runtime_pins ORDER BY tool_name",
-    )?;
+    let mut stmt =
+        conn.prepare("SELECT tool_name, version, pinned_at FROM runtime_pins ORDER BY tool_name")?;
     let rows = stmt.query_map([], |row| {
         Ok(RuntimePin {
             tool_name: row.get(0)?,
@@ -344,7 +343,9 @@ mod tests {
         run_migrations(&conn).unwrap();
 
         let count: i64 = conn
-            .query_row("SELECT count(*) FROM schema_migrations", [], |row| row.get(0))
+            .query_row("SELECT count(*) FROM schema_migrations", [], |row| {
+                row.get(0)
+            })
             .unwrap();
         assert_eq!(count, 4);
     }
@@ -398,7 +399,9 @@ mod tests {
         log_switch(&conn, "python", "3.12.1").unwrap();
 
         let count: i64 = conn
-            .query_row("SELECT count(*) FROM runtime_switch_history", [], |row| row.get(0))
+            .query_row("SELECT count(*) FROM runtime_switch_history", [], |row| {
+                row.get(0)
+            })
             .unwrap();
         assert_eq!(count, 2);
     }
