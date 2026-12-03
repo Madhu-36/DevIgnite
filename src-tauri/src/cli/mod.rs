@@ -1,3 +1,7 @@
+use crate::db;
+use crate::doctor;
+use crate::error::{AppError, Result};
+use crate::sandbox;
 use std::path::PathBuf;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -64,6 +68,104 @@ ENVIRONMENT:
     DEVIGNITE_ROOT              Custom directory for ~/.devignite storage
 "#
     );
+}
+
+pub fn execute_list() -> Result<()> {
+    let root = get_devignite_root();
+    let conn = db::init_db(root.join("devignite.db"))?;
+    let mut stmt = conn.prepare(
+        "SELECT tool_name, version, path, is_active FROM installed_runtimes ORDER BY tool_name, version",
+    )?;
+
+    let rows = stmt.query_map([], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, String>(2)?,
+            row.get::<_, bool>(3)?,
+        ))
+    })?;
+
+    println!("Installed Runtimes:");
+    let mut count = 0;
+    for entry in rows.flatten() {
+        let marker = if entry.3 { "*" } else { " " };
+        println!("  {} {:<8} v{:<10} ({})", marker, entry.0, entry.1, entry.2);
+        count += 1;
+    }
+
+    if count == 0 {
+        println!("  (none installed)");
+    }
+
+    Ok(())
+}
+
+pub fn execute_use(tool: &str, version: &str) -> Result<()> {
+    let root = get_devignite_root();
+    let bin_dir = root.join("bin");
+    let runtime_dir = root.join("runtimes").join(tool).join(version);
+
+    if !runtime_dir.exists() {
+        return Err(AppError::Installation(format!(
+            "Runtime {} v{} not found at {}",
+            tool,
+            version,
+            runtime_dir.display()
+        )));
+    }
+
+    let symlink_path = bin_dir.join(tool);
+    sandbox::create_symlink(&runtime_dir, &symlink_path)?;
+    sandbox::broadcast_path_change(&bin_dir)?;
+
+    let conn = db::init_db(root.join("devignite.db"))?;
+    conn.execute(
+        "UPDATE installed_runtimes SET is_active = 0 WHERE tool_name = ?1",
+        rusqlite::params![tool],
+    )?;
+    conn.execute(
+        "UPDATE installed_runtimes SET is_active = 1 WHERE tool_name = ?1 AND version = ?2",
+        rusqlite::params![tool, version],
+    )?;
+    let _ = db::log_switch(&conn, tool, version);
+
+    println!(
+        "[OK] Switched {} symlink to v{} ({})",
+        tool,
+        version,
+        runtime_dir.display()
+    );
+    Ok(())
+}
+
+pub fn execute_doctor() -> Result<()> {
+    let root = get_devignite_root();
+    let report = doctor::run_diagnostics(&root.join("bin"))?;
+
+    println!("DevIgnite Doctor Diagnostics:");
+    println!(
+        "  Symlink Integrity : {}",
+        if report.symlink_healthy { "OK" } else { "FAILED" }
+    );
+    println!(
+        "  PATH Registration : {}",
+        if report.devignite_in_path { "OK" } else { "MISSING" }
+    );
+    println!(
+        "  Write Permissions : {}",
+        if report.permissions_ok { "OK" } else { "DENIED" }
+    );
+    println!(
+        "  Overall Health    : {}",
+        if report.is_healthy { "Healthy" } else { "Needs Attention" }
+    );
+
+    for detail in report.error_details {
+        println!("  [WARN] {}", detail);
+    }
+
+    Ok(())
 }
 
 #[cfg(test)]
