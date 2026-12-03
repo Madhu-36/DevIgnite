@@ -42,6 +42,22 @@ pub struct SandboxEnvVar {
     pub updated_at: String,
 }
 
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+pub struct RuntimePin {
+    pub tool_name: String,
+    pub version: String,
+    pub pinned_at: String,
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+pub struct ActivityLogEntry {
+    pub id: i64,
+    pub action: String,
+    pub target: String,
+    pub details: String,
+    pub created_at: String,
+}
+
 pub fn calculate_dir_size(path: &std::path::Path) -> u64 {
     let mut total = 0;
     if let Ok(entries) = std::fs::read_dir(path) {
@@ -149,7 +165,91 @@ pub fn run_migrations(conn: &Connection) -> Result<()> {
         [],
     )?;
 
+    // Migration v4: runtime_pins & activity_logs
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS runtime_pins (
+            tool_name TEXT PRIMARY KEY,
+            version TEXT NOT NULL,
+            pinned_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )",
+        [],
+    )?;
+
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS activity_logs (
+            id INTEGER PRIMARY KEY,
+            action TEXT NOT NULL,
+            target TEXT NOT NULL,
+            details TEXT NOT NULL DEFAULT '',
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )",
+        [],
+    )?;
+
+    conn.execute(
+        "INSERT OR IGNORE INTO schema_migrations (version) VALUES (4)",
+        [],
+    )?;
+
     Ok(())
+}
+
+pub fn pin_version(conn: &Connection, tool: &str, version: &str) -> Result<()> {
+    conn.execute(
+        "INSERT INTO runtime_pins (tool_name, version, pinned_at)
+         VALUES (?1, ?2, CURRENT_TIMESTAMP)
+         ON CONFLICT(tool_name) DO UPDATE SET
+         version = excluded.version,
+         pinned_at = CURRENT_TIMESTAMP",
+        rusqlite::params![tool, version],
+    )?;
+    Ok(())
+}
+
+pub fn unpin_version(conn: &Connection, tool: &str) -> Result<()> {
+    conn.execute(
+        "DELETE FROM runtime_pins WHERE tool_name = ?1",
+        rusqlite::params![tool],
+    )?;
+    Ok(())
+}
+
+pub fn list_pinned_versions(conn: &Connection) -> Result<Vec<RuntimePin>> {
+    let mut stmt = conn.prepare(
+        "SELECT tool_name, version, pinned_at FROM runtime_pins ORDER BY tool_name",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok(RuntimePin {
+            tool_name: row.get(0)?,
+            version: row.get(1)?,
+            pinned_at: row.get(2)?,
+        })
+    })?;
+    Ok(rows.flatten().collect())
+}
+
+pub fn record_activity(conn: &Connection, action: &str, target: &str, details: &str) -> Result<()> {
+    conn.execute(
+        "INSERT INTO activity_logs (action, target, details) VALUES (?1, ?2, ?3)",
+        rusqlite::params![action, target, details],
+    )?;
+    Ok(())
+}
+
+pub fn list_activity_logs(conn: &Connection, limit: i64) -> Result<Vec<ActivityLogEntry>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, action, target, details, created_at FROM activity_logs ORDER BY id DESC LIMIT ?1",
+    )?;
+    let rows = stmt.query_map(rusqlite::params![limit], |row| {
+        Ok(ActivityLogEntry {
+            id: row.get(0)?,
+            action: row.get(1)?,
+            target: row.get(2)?,
+            details: row.get(3)?,
+            created_at: row.get(4)?,
+        })
+    })?;
+    Ok(rows.flatten().collect())
 }
 
 pub fn list_env_vars(conn: &Connection, scope: Option<&str>) -> Result<Vec<SandboxEnvVar>> {
@@ -246,7 +346,26 @@ mod tests {
         let count: i64 = conn
             .query_row("SELECT count(*) FROM schema_migrations", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(count, 3);
+        assert_eq!(count, 4);
+    }
+
+    #[test]
+    fn test_runtime_pins_and_activity_logs() {
+        let conn = Connection::open_in_memory().unwrap();
+        run_migrations(&conn).unwrap();
+
+        pin_version(&conn, "node", "20.11.0").unwrap();
+        let pins = list_pinned_versions(&conn).unwrap();
+        assert_eq!(pins.len(), 1);
+        assert_eq!(pins[0].version, "20.11.0");
+
+        unpin_version(&conn, "node").unwrap();
+        assert!(list_pinned_versions(&conn).unwrap().is_empty());
+
+        record_activity(&conn, "INSTALL", "node@20.11.0", "SHA-256 verified").unwrap();
+        let logs = list_activity_logs(&conn, 10).unwrap();
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].action, "INSTALL");
     }
 
     #[test]
