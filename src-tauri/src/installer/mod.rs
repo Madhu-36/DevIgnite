@@ -1,4 +1,5 @@
 pub mod resolver;
+pub mod semver;
 
 use crate::error::{AppError, Result};
 use futures_util::StreamExt;
