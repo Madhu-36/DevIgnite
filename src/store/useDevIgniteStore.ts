@@ -1,28 +1,12 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
+import { DiagnosticReport, Runtime, RuntimeIntegrityResult, RuntimePin } from '../types';
 
-export interface Runtime {
-  id: number;
-  tool_name: string;
-  version: string;
-  path: string;
-  sha256_checksum: string;
-  is_active: boolean;
-  installed_at: string;
-}
-
-interface DiagnosticReport {
-  symlink_healthy: boolean;
-  symlink_target: string | null;
-  devignite_in_path: boolean;
-  permissions_ok: boolean;
-  error_details: string[];
-  auto_fix_available: boolean;
-  is_healthy: boolean;
-}
+export type { Runtime, DiagnosticReport };
 
 interface DevIgniteState {
   runtimes: Runtime[];
+  pinnedVersions: RuntimePin[];
   diagnostics: DiagnosticReport | null;
   isLoading: boolean;
   errorMessage: string | null;
@@ -30,20 +14,25 @@ interface DevIgniteState {
   toggleTheme: () => void;
   setErrorMessage: (msg: string | null) => void;
   fetchRuntimes: () => Promise<void>;
+  fetchPinnedVersions: () => Promise<void>;
   installRuntime: (name: string, version: string) => Promise<void>;
   switchVersion: (name: string, version: string) => Promise<void>;
   uninstallRuntime: (name: string, version: string) => Promise<void>;
+  pinRuntime: (name: string, version: string) => Promise<void>;
+  unpinRuntime: (name: string) => Promise<void>;
+  verifyRuntimeIntegrity: (name: string, version: string) => Promise<RuntimeIntegrityResult>;
   runDiagnostics: () => Promise<void>;
   clearCache: () => Promise<void>;
 }
 
 export const useDevIgniteStore = create<DevIgniteState>((set, get) => ({
   runtimes: [],
+  pinnedVersions: [],
   diagnostics: null,
   isLoading: false,
   errorMessage: null,
   theme: 'dark',
-  
+
   toggleTheme: () => set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' })),
   setErrorMessage: (msg) => set({ errorMessage: msg }),
 
@@ -60,14 +49,24 @@ export const useDevIgniteStore = create<DevIgniteState>((set, get) => ({
     }
   },
 
+  fetchPinnedVersions: async () => {
+    try {
+      const pinnedVersions: RuntimePin[] = await invoke('get_pinned_versions');
+      set({ pinnedVersions });
+    } catch (error) {
+      console.error('Failed to fetch pinned versions', error);
+    }
+  },
+
   installRuntime: async (name, version) => {
     set({ isLoading: true, errorMessage: null });
     try {
       await invoke('install_runtime', { name, version });
-      get().fetchRuntimes();
+      await get().fetchRuntimes();
     } catch (error) {
       console.error('Failed to install runtime', error);
       set({ errorMessage: String(error) });
+      throw error;
     } finally {
       set({ isLoading: false });
     }
@@ -77,10 +76,11 @@ export const useDevIgniteStore = create<DevIgniteState>((set, get) => ({
     set({ isLoading: true, errorMessage: null });
     try {
       await invoke('switch_version', { name, version });
-      get().fetchRuntimes();
+      await get().fetchRuntimes();
     } catch (error) {
       console.error('Failed to switch version', error);
       set({ errorMessage: String(error) });
+      throw error;
     } finally {
       set({ isLoading: false });
     }
@@ -90,12 +90,43 @@ export const useDevIgniteStore = create<DevIgniteState>((set, get) => ({
     set({ isLoading: true, errorMessage: null });
     try {
       await invoke('uninstall_runtime', { name, version });
-      get().fetchRuntimes();
+      await get().fetchRuntimes();
     } catch (error) {
       console.error('Failed to uninstall runtime', error);
       set({ errorMessage: String(error) });
     } finally {
       set({ isLoading: false });
+    }
+  },
+
+  pinRuntime: async (name, version) => {
+    set({ errorMessage: null });
+    try {
+      await invoke('pin_runtime_version', { name, version });
+      await get().fetchPinnedVersions();
+    } catch (error) {
+      console.error('Failed to pin runtime', error);
+      set({ errorMessage: String(error) });
+    }
+  },
+
+  unpinRuntime: async (name) => {
+    set({ errorMessage: null });
+    try {
+      await invoke('unpin_runtime_version', { name });
+      await get().fetchPinnedVersions();
+    } catch (error) {
+      console.error('Failed to unpin runtime', error);
+      set({ errorMessage: String(error) });
+    }
+  },
+
+  verifyRuntimeIntegrity: async (name, version) => {
+    try {
+      return await invoke<RuntimeIntegrityResult>('verify_runtime_integrity', { name, version });
+    } catch (error) {
+      set({ errorMessage: String(error) });
+      throw error;
     }
   },
 
