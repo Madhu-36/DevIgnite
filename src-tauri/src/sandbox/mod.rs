@@ -139,6 +139,41 @@ pub fn get_default_aliases_for_tool(tool: &str) -> Vec<RuntimeAlias> {
     }
 }
 
+pub fn generate_shell_init_script(
+    shell: &str,
+    bin_dir: &Path,
+    env_vars: &[(String, String)],
+) -> String {
+    let bin = bin_dir.display();
+    let mut lines = Vec::new();
+
+    match shell.to_lowercase().as_str() {
+        "powershell" | "pwsh" => {
+            lines.push("# DevIgnite Sandboxed Shell Initialization (PowerShell)".to_string());
+            lines.push(format!("$env:PATH = \"{};$env:PATH\"", bin));
+            for (k, v) in env_vars {
+                lines.push(format!("$env:{} = \"{}\"", k, v.replace('"', "`\"")));
+            }
+        }
+        "fish" => {
+            lines.push("# DevIgnite Sandboxed Shell Initialization (Fish)".to_string());
+            lines.push(format!("fish_add_path --prepend \"{}\"", bin));
+            for (k, v) in env_vars {
+                lines.push(format!("set -gx {} \"{}\"", k, v.replace('"', "\\\"")));
+            }
+        }
+        _ => {
+            lines.push("# DevIgnite Sandboxed Shell Initialization (POSIX/Bash/Zsh)".to_string());
+            lines.push(format!("export PATH=\"{}:$PATH\"", bin));
+            for (k, v) in env_vars {
+                lines.push(format!("export {}=\"{}\"", k, v.replace('"', "\\\"")));
+            }
+        }
+    }
+
+    lines.join("\n") + "\n"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -173,5 +208,23 @@ mod tests {
 
         let unknown = get_default_aliases_for_tool("unknown_tool");
         assert!(unknown.is_empty());
+    }
+
+    #[test]
+    fn test_generate_shell_init_script_variants() {
+        let bin = Path::new("/home/dev/.devignite/bin");
+        let vars = vec![("NODE_ENV".to_string(), "production".to_string())];
+
+        let pwsh = generate_shell_init_script("powershell", bin, &vars);
+        assert!(pwsh.contains("$env:PATH ="));
+        assert!(pwsh.contains("$env:NODE_ENV = \"production\""));
+
+        let fish = generate_shell_init_script("fish", bin, &vars);
+        assert!(fish.contains("fish_add_path --prepend"));
+        assert!(fish.contains("set -gx NODE_ENV \"production\""));
+
+        let zsh = generate_shell_init_script("zsh", bin, &vars);
+        assert!(zsh.contains("export PATH="));
+        assert!(zsh.contains("export NODE_ENV=\"production\""));
     }
 }
