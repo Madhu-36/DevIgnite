@@ -107,3 +107,35 @@ export interface SecurityAuditReport {
   alerts: VulnerabilityAlert[];
   is_secure: boolean;
 }
+
+export interface RuntimeIntegrityResult {
+  tool_name: string;
+  version: string;
+  exists_on_disk: boolean;
+  file_count: number;
+  recorded_checksum: string;
+  is_valid: boolean;
+  message: string;
+}
+
+export interface SandboxEnvVar {
+  id: number;
+  scope: string;
+  var_key: string;
+  var_value: string;
+  updated_at: string;
+}
+
+export interface RuntimePin {
+  tool_name: string;
+  version: string;
+  pinned_at: string;
+}
+
+export interface ActivityLogEntry {
+  id: number;
+  action: string;
+  target: string;
+  details: string;
+  created_at: string;
+}
