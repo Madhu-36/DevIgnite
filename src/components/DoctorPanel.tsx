@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Activity, CheckCircle, ShieldAlert, Wrench, RefreshCw, Check, X, ShieldCheck } from 'lucide-react';
+import {
+  Activity,
+  CheckCircle,
+  ShieldAlert,
+  Wrench,
+  RefreshCw,
+  Check,
+  X,
+  ShieldCheck,
+  FileDown,
+} from 'lucide-react';
 import { useDevIgniteStore } from '../store/useDevIgniteStore';
 import { invoke } from '@tauri-apps/api/core';
 import { AutoFixResult, SecurityAuditReport } from '../types';
@@ -9,6 +19,7 @@ export const DoctorPanel: React.FC = () => {
   const [isFixing, setIsFixing] = useState(false);
   const [fixResult, setFixResult] = useState<AutoFixResult | null>(null);
   const [securityAudit, setSecurityAudit] = useState<SecurityAuditReport | null>(null);
+  const [copiedBundle, setCopiedBundle] = useState(false);
 
   const fetchSecurityAudit = async () => {
     try {
@@ -16,6 +27,17 @@ export const DoctorPanel: React.FC = () => {
       setSecurityAudit(report);
     } catch (e) {
       console.error(e);
+    }
+  };
+
+  const handleExportReport = async () => {
+    try {
+      const bundle = await invoke<string>('export_diagnostics_report');
+      await navigator.clipboard.writeText(bundle);
+      setCopiedBundle(true);
+      setTimeout(() => setCopiedBundle(false), 2500);
+    } catch (e) {
+      console.error('Failed to export diagnostics report:', e);
     }
   };
 
@@ -67,6 +89,15 @@ export const DoctorPanel: React.FC = () => {
             </button>
           )}
           <button
+            onClick={handleExportReport}
+            disabled={isLoading || isFixing}
+            className="flex items-center space-x-1 px-2.5 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-md text-xs font-medium text-gray-200 transition-colors disabled:opacity-50"
+            title="Copy full diagnostic JSON bundle to clipboard"
+          >
+            {copiedBundle ? <Check size={14} className="text-green-400" /> : <FileDown size={14} />}
+            <span>{copiedBundle ? 'Copied JSON' : 'Export'}</span>
+          </button>
+          <button
             onClick={() => runDiagnostics()}
             disabled={isLoading || isFixing}
             className="flex items-center space-x-1 px-3 py-1.5 bg-gray-700 hover:bg-gray-600 rounded-md text-xs font-medium text-gray-200 transition-colors disabled:opacity-50"
@@ -93,7 +124,7 @@ export const DoctorPanel: React.FC = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
         <div className="bg-gray-900/60 p-3 rounded-lg border border-gray-700 flex items-center justify-between">
           <div>
             <p className="text-xs text-gray-400">Symlink Integrity</p>
@@ -129,7 +160,23 @@ export const DoctorPanel: React.FC = () => {
             <X className="text-red-400" size={18} />
           )}
         </div>
+
+        <div className="bg-gray-900/60 p-3 rounded-lg border border-gray-700 flex items-center justify-between">
+          <div>
+            <p className="text-xs text-gray-400">Symlink Mode</p>
+            <p className="text-sm font-semibold">
+              {diagnostics.windows_developer_mode ? 'Native Symlinks' : 'NTFS Junction Fallback'}
+            </p>
+          </div>
+          <Check className={diagnostics.windows_developer_mode ? 'text-green-400' : 'text-blue-400'} size={18} />
+        </div>
       </div>
+
+      {diagnostics.symlink_target && (
+        <div className="mb-4 px-3 py-2 bg-gray-900/60 border border-gray-700 rounded-lg text-xs font-mono text-gray-300 truncate" title={diagnostics.symlink_target}>
+          Active target: {diagnostics.symlink_target}
+        </div>
+      )}
 
       {diagnostics.is_healthy ? (
         <div className="flex items-center text-green-400 bg-green-900/20 border border-green-800/40 p-4 rounded-md">
