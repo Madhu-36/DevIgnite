@@ -465,6 +465,55 @@ pub fn verify_runtime_integrity(
     }
 }
 
+#[tauri::command]
+pub fn get_env_vars(
+    scope: Option<String>,
+    state: State<'_, DbState>,
+) -> Result<Vec<crate::db::SandboxEnvVar>> {
+    let conn = state.conn.lock().map_err(|e| {
+        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
+    })?;
+    crate::db::list_env_vars(&conn, scope.as_deref())
+}
+
+#[tauri::command]
+pub fn set_env_var(
+    scope: String,
+    key: String,
+    value: String,
+    state: State<'_, DbState>,
+) -> Result<()> {
+    let trimmed_key = key.trim();
+    if trimmed_key.is_empty() || trimmed_key.contains('=') || trimmed_key.contains(' ') {
+        return Err(crate::error::AppError::Installation(
+            "Environment variable key must be non-empty and contain no spaces or '='".into(),
+        ));
+    }
+
+    let normalized_scope = if scope.trim().is_empty() {
+        "global".to_string()
+    } else {
+        scope.trim().to_lowercase()
+    };
+
+    let conn = state.conn.lock().map_err(|e| {
+        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
+    })?;
+    crate::db::upsert_env_var(&conn, &normalized_scope, trimmed_key, &value)
+}
+
+#[tauri::command]
+pub fn delete_env_var(
+    scope: String,
+    key: String,
+    state: State<'_, DbState>,
+) -> Result<()> {
+    let conn = state.conn.lock().map_err(|e| {
+        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
+    })?;
+    crate::db::remove_env_var(&conn, &scope.trim().to_lowercase(), key.trim())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
