@@ -33,6 +33,15 @@ pub struct DiskUsageStats {
     pub total_bytes: u64,
 }
 
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+pub struct SandboxEnvVar {
+    pub id: i64,
+    pub scope: String,
+    pub var_key: String,
+    pub var_value: String,
+    pub updated_at: String,
+}
+
 pub fn calculate_dir_size(path: &std::path::Path) -> u64 {
     let mut total = 0;
     if let Ok(entries) = std::fs::read_dir(path) {
@@ -122,6 +131,85 @@ pub fn run_migrations(conn: &Connection) -> Result<()> {
         [],
     )?;
 
+    // Migration v3: sandbox_env_vars
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS sandbox_env_vars (
+            id INTEGER PRIMARY KEY,
+            scope TEXT NOT NULL DEFAULT 'global',
+            var_key TEXT NOT NULL,
+            var_value TEXT NOT NULL,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            UNIQUE(scope, var_key)
+        )",
+        [],
+    )?;
+
+    conn.execute(
+        "INSERT OR IGNORE INTO schema_migrations (version) VALUES (3)",
+        [],
+    )?;
+
+    Ok(())
+}
+
+pub fn list_env_vars(conn: &Connection, scope: Option<&str>) -> Result<Vec<SandboxEnvVar>> {
+    let mut vars = Vec::new();
+    match scope {
+        Some(s) => {
+            let mut stmt = conn.prepare(
+                "SELECT id, scope, var_key, var_value, updated_at FROM sandbox_env_vars WHERE scope = ?1 ORDER BY var_key",
+            )?;
+            let rows = stmt.query_map(rusqlite::params![s], |row| {
+                Ok(SandboxEnvVar {
+                    id: row.get(0)?,
+                    scope: row.get(1)?,
+                    var_key: row.get(2)?,
+                    var_value: row.get(3)?,
+                    updated_at: row.get(4)?,
+                })
+            })?;
+            for item in rows.flatten() {
+                vars.push(item);
+            }
+        }
+        None => {
+            let mut stmt = conn.prepare(
+                "SELECT id, scope, var_key, var_value, updated_at FROM sandbox_env_vars ORDER BY scope, var_key",
+            )?;
+            let rows = stmt.query_map([], |row| {
+                Ok(SandboxEnvVar {
+                    id: row.get(0)?,
+                    scope: row.get(1)?,
+                    var_key: row.get(2)?,
+                    var_value: row.get(3)?,
+                    updated_at: row.get(4)?,
+                })
+            })?;
+            for item in rows.flatten() {
+                vars.push(item);
+            }
+        }
+    }
+    Ok(vars)
+}
+
+pub fn upsert_env_var(conn: &Connection, scope: &str, key: &str, value: &str) -> Result<()> {
+    conn.execute(
+        "INSERT INTO sandbox_env_vars (scope, var_key, var_value, updated_at)
+         VALUES (?1, ?2, ?3, CURRENT_TIMESTAMP)
+         ON CONFLICT(scope, var_key) DO UPDATE SET
+         var_value = excluded.var_value,
+         updated_at = CURRENT_TIMESTAMP",
+        rusqlite::params![scope, key, value],
+    )?;
+    Ok(())
+}
+
+pub fn remove_env_var(conn: &Connection, scope: &str, key: &str) -> Result<()> {
+    conn.execute(
+        "DELETE FROM sandbox_env_vars WHERE scope = ?1 AND var_key = ?2",
+        rusqlite::params![scope, key],
+    )?;
     Ok(())
 }
 
@@ -158,7 +246,28 @@ mod tests {
         let count: i64 = conn
             .query_row("SELECT count(*) FROM schema_migrations", [], |row| row.get(0))
             .unwrap();
-        assert_eq!(count, 2);
+        assert_eq!(count, 3);
+    }
+
+    #[test]
+    fn test_sandbox_env_vars_crud() {
+        let conn = Connection::open_in_memory().unwrap();
+        run_migrations(&conn).unwrap();
+
+        upsert_env_var(&conn, "node", "NODE_ENV", "development").unwrap();
+        upsert_env_var(&conn, "global", "DEVIGNITE_SANDBOX", "1").unwrap();
+
+        let node_vars = list_env_vars(&conn, Some("node")).unwrap();
+        assert_eq!(node_vars.len(), 1);
+        assert_eq!(node_vars[0].var_value, "development");
+
+        upsert_env_var(&conn, "node", "NODE_ENV", "production").unwrap();
+        let updated = list_env_vars(&conn, Some("node")).unwrap();
+        assert_eq!(updated[0].var_value, "production");
+
+        remove_env_var(&conn, "node", "NODE_ENV").unwrap();
+        let after_delete = list_env_vars(&conn, Some("node")).unwrap();
+        assert!(after_delete.is_empty());
     }
 
     #[test]
