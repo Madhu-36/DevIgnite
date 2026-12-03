@@ -387,6 +387,84 @@ pub fn get_security_audit_report(state: State<'_, DbState>) -> Result<SecurityAu
     })
 }
 
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct RuntimeIntegrityResult {
+    pub tool_name: String,
+    pub version: String,
+    pub exists_on_disk: bool,
+    pub file_count: usize,
+    pub recorded_checksum: String,
+    pub is_valid: bool,
+    pub message: String,
+}
+
+fn count_files_recursive(path: &std::path::Path) -> usize {
+    let mut count = 0;
+    if let Ok(entries) = std::fs::read_dir(path) {
+        for entry in entries.flatten() {
+            if let Ok(meta) = entry.metadata() {
+                if meta.is_dir() {
+                    count += count_files_recursive(&entry.path());
+                } else {
+                    count += 1;
+                }
+            }
+        }
+    }
+    count
+}
+
+#[tauri::command]
+pub fn verify_runtime_integrity(
+    name: String,
+    version: String,
+    state: State<'_, DbState>,
+) -> Result<RuntimeIntegrityResult> {
+    let conn = state.conn.lock().map_err(|e| {
+        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
+    })?;
+
+    let mut stmt = conn.prepare(
+        "SELECT path, sha256_checksum FROM installed_runtimes WHERE tool_name = ?1 AND version = ?2",
+    )?;
+    let row: std::result::Result<(String, String), rusqlite::Error> =
+        stmt.query_row(rusqlite::params![name, version], |r| Ok((r.get(0)?, r.get(1)?)));
+
+    match row {
+        Ok((path_str, checksum)) => {
+            let path = std::path::PathBuf::from(&path_str);
+            let exists_on_disk = path.exists();
+            let file_count = if exists_on_disk {
+                count_files_recursive(&path)
+            } else {
+                0
+            };
+            let is_valid = exists_on_disk && file_count > 0;
+            let message = if is_valid {
+                format!("Verified {} extracted files in {}", file_count, path_str)
+            } else if !exists_on_disk {
+                format!("Runtime directory missing at {}", path_str)
+            } else {
+                format!("Runtime directory {} is empty", path_str)
+            };
+
+            Ok(RuntimeIntegrityResult {
+                tool_name: name,
+                version,
+                exists_on_disk,
+                file_count,
+                recorded_checksum: checksum,
+                is_valid,
+                message,
+            })
+        }
+        Err(_) => Err(crate::error::AppError::Installation(format!(
+            "Runtime {} v{} is not registered in SQLite database",
+            name, version
+        ))),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

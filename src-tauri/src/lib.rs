@@ -46,7 +46,8 @@ pub fn run() {
             commands::test_network_connection,
             commands::install_runtimes_batch,
             commands::import_runtimes_config,
-            commands::get_security_audit_report
+            commands::get_security_audit_report,
+            commands::verify_runtime_integrity
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
