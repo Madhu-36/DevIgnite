@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.4.0] - 2026-12-03
+
+### Added
+- Headless CLI execution handlers (`list`, `use <tool> <version>`, `doctor`) backed by SQLite and sandbox modules.
+- Sandboxed Environment Variables manager (`sandbox_env_vars` schema v3) and `EnvVarsModal` UI.
+- Shell initialization script generator for PowerShell, Bash, Zsh, and Fish (`ShellSetupModal`).
+- Semantic version parser/comparator (`installer/semver.rs`), runtime version pinning (`runtime_pins` schema v4), and activity audit logging.
+- Live PATH registration checks, directory write permission probes, symlink target inspection, and full JSON diagnostics export in `DoctorPanel`.
+- Disk integrity verification command (`verify_runtime_integrity`) and verification controls in `RuntimeCard`.
+
+### Fixed
+- Configured Tailwind CSS v4 PostCSS plugin (`@tailwindcss/postcss`) so `npm run build` compiles cleanly.
+- Locked `winreg` v0.52.0 in `src-tauri/Cargo.lock`.
+
+---
+
 ## [0.3.0] - 2026-09-04
 
 ### Added

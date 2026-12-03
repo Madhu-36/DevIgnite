@@ -1,49 +1,59 @@
-DevIgnite <The idea should be completed within this month of august>
-it has to be a application which could be used on any where on the application with kind of operating system ex windows,liux
-DevIgnite is a high-performance, cross-platform developer environment manager that lets you install, manage, and switch between programming language runtimes with a single click. Designed to eliminate "path pollution" and installation fatigue, DevIgnite keeps your system clean by using a sandboxed symlink routing engine.
-🚀 Key Features
-1.⚡ Zero-Config Installs: Install Python, Node.js, Rust, Go, and more without manual setup.
-.
-2. 🛡️ Sandboxed Routing: Keeps your OS pristine by routing all tools through a single, controlled binary directory—no more cluttered System PATH.
-.
-3. 🔄 Instant Switching: Switch between different versions (e.g., Python 3.10 to 3.12) instantly without reinstalling.
+# DevIgnite
 
-4. 🔒 Cryptographically Secure: Automatically verifies SHA-256 checksums of all downloaded binaries to ensure security.
+DevIgnite is a high-performance, cross-platform developer environment manager (Windows, macOS, Linux) that installs, manages, and switches between programming language runtimes (**Node.js**, **Python**, **Go**, and **Rust**) using a sandboxed symlink routing engine that eliminates System `PATH` pollution.
 
-🩺 DevIgnite Doctor: Built-in diagnostics to detect and resolve environment conflicts or broken dependencies.
+---
 
-🚀 Lightweight Performance: Built with Rust and Tauri for a fast, memory-efficient experience.
+## Key Features
 
-🏗️ How It Works (The Sandbox Architecture)
-Unlike standard installers that dump files across your OS, DevIgnite employs a central sandbox approach:
+- **Zero-Pollution Sandboxed Routing**: All language installations live under `~/.devignite/runtimes/<tool>/<version>/`, while only `~/.devignite/bin/` is added to your user `PATH`.
+- **Instant Version Switching**: Atomically updates NTFS junctions / soft symlinks (Windows) or POSIX symbolic links (macOS/Linux) and broadcasts `WM_SETTINGCHANGE` on Windows so shells pick up changes immediately.
+- **Security-First Pipeline**: Real-time SHA-256 checksum verification, Zip-Slip path-traversal protection for `.zip` and `.tar.gz`, and built-in EOL vulnerability advisories.
+- **Project Environment Profiles (`.devigniterc.json`)**: Auto-detect workspace runtime versions and activate them together.
+- **Sandboxed Environment Variables**: Manage scoped global and per-runtime variables inside SQLite with ready-to-copy PowerShell, Bash, Zsh, and Fish initialization snippets.
+- **DevIgnite Doctor Diagnostics**: Inspect live `PATH` registration, global binary collisions, directory permissions, symlink targets, and run one-click Auto-Fix or export full JSON diagnostic bundles.
+- **Dual Mode (Desktop GUI + Headless CLI)**: Built with Tauri v2 + React + TypeScript + Zustand, plus headless CLI commands (`list`, `use`, `doctor`).
 
-Isolated Runtimes: All language binaries are stored in a dedicated, versioned directory structure (~/.devignite/runtimes/).
+---
 
-Symlink Orchestration: A single ~/.devignite/bin/ directory is added to your PATH. DevIgnite dynamically updates symlinks within this folder to point to your active compiler versions.
+## Directory Layout
 
-OS-Native Integration: On Windows, DevIgnite uses the Windows API to broadcast environment changes (WM_SETTINGCHANGE), allowing your terminal and IDEs to recognize new installations instantly—no reboot required.
+```text
+~/.devignite/
+├── devignite.db            # Embedded SQLite state, pins, env vars, and audit logs
+├── bin/                    # Single directory registered in user PATH
+├── cache/                  # Downloaded archive staging folder
+└── runtimes/               # Versioned isolated language runtimes
+```
 
-🛠️ Tech Stack
-Core Engine: Rust (High-performance OS-level orchestration)
+---
 
-Frontend UI: Tauri + React (Modern, lightweight desktop interface)
-Data Layer: SQLite (Persistent state management)
+## Getting Started
 
-📦 Getting Started (Planned)
-(You can add build instructions here later as you progress!)
-Bash
-# Clone the repository.
-git clone https://github.com/yourusername/DevIgnite.git
-# Install dependenciesnpm install
-# Run the development build
+```bash
+# Clone the repository
+git clone https://github.com/Madhu-36/DevIgnite.git
+cd DevIgnite
+
+# Install frontend dependencies
+npm install
+
+# Run production frontend build check
+npm run build
+
+# Run desktop app in development mode
 npm run tauri dev
-📈 Roadmap
-[ ] MVP: Core CLI engine for Python & Node.js installation.
-[ ] UI Integration: Full Tauri dashboard for language management.
+```
 
-[ ] Doctor Module: Automated environment conflict resolution.
+For architecture details, CLI documentation, and benchmarks, see:
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)
+- [docs/CLI_REFERENCE.md](docs/CLI_REFERENCE.md)
+- [docs/MULTI_LANGUAGE_SETUP.md](docs/MULTI_LANGUAGE_SETUP.md)
+- [docs/BENCHMARKS.md](docs/BENCHMARKS.md)
+- [SECURITY.md](SECURITY.md)
 
-[ ] Config Files: devignite.toml support for project-specific environment auto-switching.
+---
 
-🤝 Contributing
-Contributions are welcome! Whether it's adding support for a new language, improving the Rust orchestration engine, or enhancing the UI, feel free to open a Pull Request.
+## Contributing
+
+Contributions are welcome! Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request.
