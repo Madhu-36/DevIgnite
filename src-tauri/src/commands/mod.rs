@@ -514,6 +514,47 @@ pub fn delete_env_var(
     crate::db::remove_env_var(&conn, &scope.trim().to_lowercase(), key.trim())
 }
 
+#[tauri::command]
+pub fn pin_runtime_version(
+    name: String,
+    version: String,
+    state: State<'_, DbState>,
+) -> Result<()> {
+    if !crate::installer::semver::is_valid_semver(&version) {
+        return Err(crate::error::AppError::Installation(format!(
+            "Invalid semantic version format: {}",
+            version
+        )));
+    }
+    let tool = name.trim().to_lowercase();
+    let ver = version.trim().to_string();
+    let conn = state.conn.lock().map_err(|e| {
+        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
+    })?;
+    crate::db::pin_version(&conn, &tool, &ver)?;
+    let _ = crate::db::record_activity(&conn, "PIN", &format!("{}@{}", tool, ver), "Pinned default version");
+    Ok(())
+}
+
+#[tauri::command]
+pub fn unpin_runtime_version(name: String, state: State<'_, DbState>) -> Result<()> {
+    let tool = name.trim().to_lowercase();
+    let conn = state.conn.lock().map_err(|e| {
+        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
+    })?;
+    crate::db::unpin_version(&conn, &tool)?;
+    let _ = crate::db::record_activity(&conn, "UNPIN", &tool, "Removed pinned version");
+    Ok(())
+}
+
+#[tauri::command]
+pub fn get_pinned_versions(state: State<'_, DbState>) -> Result<Vec<crate::db::RuntimePin>> {
+    let conn = state.conn.lock().map_err(|e| {
+        crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
+    })?;
+    crate::db::list_pinned_versions(&conn)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
