@@ -20,7 +20,12 @@ pub struct DownloadProgress {
 }
 
 impl DownloadProgress {
-    pub fn new(tool_name: &str, version: &str, downloaded_bytes: u64, total_bytes: Option<u64>) -> Self {
+    pub fn new(
+        tool_name: &str,
+        version: &str,
+        downloaded_bytes: u64,
+        total_bytes: Option<u64>,
+    ) -> Self {
         let percentage = match total_bytes {
             Some(total) if total > 0 => ((downloaded_bytes as f64 / total as f64) * 100.0) as f32,
             _ => 0.0,
@@ -37,9 +42,15 @@ impl DownloadProgress {
 
 pub fn get_known_checksum(tool: &str, version: &str, os: &str, arch: &str) -> Option<&'static str> {
     match (tool, version, os, arch) {
-        ("node", "20.11.0", "windows", "x64") => Some("e76bcfdbe5062a74c43ba7db3bc61b2e65c92cda19c0b115456c6f78f9f68882"),
-        ("node", "18.19.0", "windows", "x64") => Some("8272ea87a7164ff50d7e8286a073f15c48bbfb17781b490f237ef1b423f03b5f"),
-        ("go", "1.22.0", "windows", "amd64") => Some("f61dc7824147076a582fae2e28a6fbe857ab349f4c3983286f91ecba3a2e3797"),
+        ("node", "20.11.0", "windows", "x64") => {
+            Some("e76bcfdbe5062a74c43ba7db3bc61b2e65c92cda19c0b115456c6f78f9f68882")
+        }
+        ("node", "18.19.0", "windows", "x64") => {
+            Some("8272ea87a7164ff50d7e8286a073f15c48bbfb17781b490f237ef1b423f03b5f")
+        }
+        ("go", "1.22.0", "windows", "amd64") => {
+            Some("f61dc7824147076a582fae2e28a6fbe857ab349f4c3983286f91ecba3a2e3797")
+        }
         _ => None,
     }
 }
@@ -101,13 +112,19 @@ pub fn unpack_archive(archive_path: &PathBuf, dest_dir: &PathBuf) -> Result<()> 
         std::fs::create_dir_all(dest_dir)?;
     }
 
-    let ext = archive_path.extension().unwrap_or_default().to_string_lossy();
+    let ext = archive_path
+        .extension()
+        .unwrap_or_default()
+        .to_string_lossy();
     let file = std::fs::File::open(archive_path)?;
 
     if ext.eq_ignore_ascii_case("zip") {
-        let mut archive = zip::ZipArchive::new(file).map_err(|e| AppError::Installation(e.to_string()))?;
+        let mut archive =
+            zip::ZipArchive::new(file).map_err(|e| AppError::Installation(e.to_string()))?;
         for i in 0..archive.len() {
-            let mut file = archive.by_index(i).map_err(|e| AppError::Installation(e.to_string()))?;
+            let mut file = archive
+                .by_index(i)
+                .map_err(|e| AppError::Installation(e.to_string()))?;
             let outpath = match file.enclosed_name() {
                 Some(path) => dest_dir.join(path),
                 None => continue, // Prevents Zip-Slip traversal by dropping invalid paths
@@ -124,7 +141,7 @@ pub fn unpack_archive(archive_path: &PathBuf, dest_dir: &PathBuf) -> Result<()> 
                 let mut outfile = std::fs::File::create(&outpath)?;
                 std::io::copy(&mut file, &mut outfile)?;
             }
-            
+
             // On Unix, extract permissions if available
             #[cfg(unix)]
             {
@@ -139,20 +156,35 @@ pub fn unpack_archive(archive_path: &PathBuf, dest_dir: &PathBuf) -> Result<()> 
         use tar::Archive;
         let tar = GzDecoder::new(file);
         let mut archive = Archive::new(tar);
-        
-        for entry in archive.entries().map_err(|e| AppError::Installation(e.to_string()))? {
+
+        for entry in archive
+            .entries()
+            .map_err(|e| AppError::Installation(e.to_string()))?
+        {
             let mut entry = entry.map_err(|e| AppError::Installation(e.to_string()))?;
-            let path = entry.path().map_err(|e| AppError::Installation(e.to_string()))?;
-            
+            let path = entry
+                .path()
+                .map_err(|e| AppError::Installation(e.to_string()))?;
+
             // Manual Zip-Slip prevention for tar
-            if path.components().any(|c| matches!(c, std::path::Component::ParentDir | std::path::Component::RootDir)) {
+            if path.components().any(|c| {
+                matches!(
+                    c,
+                    std::path::Component::ParentDir | std::path::Component::RootDir
+                )
+            }) {
                 continue;
             }
-            
-            entry.unpack_in(dest_dir).map_err(|e| AppError::Installation(e.to_string()))?;
+
+            entry
+                .unpack_in(dest_dir)
+                .map_err(|e| AppError::Installation(e.to_string()))?;
         }
     } else {
-        return Err(AppError::Installation(format!("Unsupported archive format: {}", ext)));
+        return Err(AppError::Installation(format!(
+            "Unsupported archive format: {}",
+            ext
+        )));
     }
 
     Ok(())

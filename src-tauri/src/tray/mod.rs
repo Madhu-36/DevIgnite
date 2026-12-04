@@ -39,7 +39,10 @@ mod tests {
     #[test]
     fn test_parse_tray_events() {
         assert_eq!(parse_tray_event_id("show"), Some(TrayMenuEvent::ShowWindow));
-        assert_eq!(parse_tray_event_id("doctor"), Some(TrayMenuEvent::RunDiagnostics));
+        assert_eq!(
+            parse_tray_event_id("doctor"),
+            Some(TrayMenuEvent::RunDiagnostics)
+        );
         assert_eq!(parse_tray_event_id("quit"), Some(TrayMenuEvent::Quit));
         assert_eq!(
             parse_tray_event_id("switch:node@20.11.0"),

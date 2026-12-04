@@ -2,13 +2,15 @@ use crate::error::{AppError, Result};
 use std::path::{Path, PathBuf};
 
 #[cfg(windows)]
-use winapi::um::winuser::{SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE};
-#[cfg(windows)]
-use std::ptr;
+use std::ffi::OsStr;
 #[cfg(windows)]
 use std::os::windows::ffi::OsStrExt;
 #[cfg(windows)]
-use std::ffi::OsStr;
+use std::ptr;
+#[cfg(windows)]
+use winapi::um::winuser::{
+    SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE,
+};
 
 pub fn create_symlink(target: &Path, link: &Path) -> Result<()> {
     if link.exists() || link.is_symlink() {
@@ -28,7 +30,8 @@ pub fn create_symlink(target: &Path, link: &Path) -> Result<()> {
         if target.is_dir() {
             junction::create(target, link).map_err(|e| AppError::Symlink(e.to_string()))?;
         } else {
-            std::os::windows::fs::symlink_file(target, link).map_err(|e| AppError::Symlink(e.to_string()))?;
+            std::os::windows::fs::symlink_file(target, link)
+                .map_err(|e| AppError::Symlink(e.to_string()))?;
         }
     }
 
@@ -47,26 +50,29 @@ pub fn broadcast_path_change(bin_dir: &Path) -> Result<()> {
         use winreg::RegKey;
 
         let hkcu = RegKey::predef(HKEY_CURRENT_USER);
-        let env = hkcu.open_subkey_with_flags("Environment", KEY_READ | KEY_WRITE).map_err(|e| AppError::Symlink(e.to_string()))?;
-        
+        let env = hkcu
+            .open_subkey_with_flags("Environment", KEY_READ | KEY_WRITE)
+            .map_err(|e| AppError::Symlink(e.to_string()))?;
+
         let current_path: String = env.get_value("Path").unwrap_or_default();
         let bin_dir_str = bin_dir.to_string_lossy().to_string();
-        
+
         if !current_path.contains(&bin_dir_str) {
             let new_path = if current_path.is_empty() || current_path.ends_with(';') {
                 format!("{}{};", current_path, bin_dir_str)
             } else {
                 format!("{};{};", current_path, bin_dir_str)
             };
-            
-            env.set_value("Path", &new_path).map_err(|e| AppError::Symlink(e.to_string()))?;
+
+            env.set_value("Path", &new_path)
+                .map_err(|e| AppError::Symlink(e.to_string()))?;
         }
 
         let env_str: Vec<u16> = OsStr::new("Environment")
             .encode_wide()
             .chain(std::iter::once(0))
             .collect();
-            
+
         unsafe {
             SendMessageTimeoutW(
                 HWND_BROADCAST,
@@ -82,9 +88,12 @@ pub fn broadcast_path_change(bin_dir: &Path) -> Result<()> {
 
     #[cfg(unix)]
     {
-        // Path changes typically require restarting shell or sourcing, 
+        // Path changes typically require restarting shell or sourcing,
         // but we can log or instruct users.
-        println!("Unix path broadcast: Please ensure {} is in your PATH.", bin_dir.display());
+        println!(
+            "Unix path broadcast: Please ensure {} is in your PATH.",
+            bin_dir.display()
+        );
     }
 
     Ok(())
@@ -107,7 +116,10 @@ pub fn detect_shell_profiles(home_dir: &Path) -> Vec<PathBuf> {
 }
 
 pub fn generate_shell_export_snippet(bin_dir: &Path) -> String {
-    format!("\n# DevIgnite Sandboxed Bin Directory\nexport PATH=\"{}:$PATH\"\n", bin_dir.display())
+    format!(
+        "\n# DevIgnite Sandboxed Bin Directory\nexport PATH=\"{}:$PATH\"\n",
+        bin_dir.display()
+    )
 }
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
@@ -120,20 +132,50 @@ pub struct RuntimeAlias {
 pub fn get_default_aliases_for_tool(tool: &str) -> Vec<RuntimeAlias> {
     match tool.to_lowercase().as_str() {
         "node" => vec![
-            RuntimeAlias { tool_name: "node".into(), binary_name: "npm".into(), alias_name: "npm".into() },
-            RuntimeAlias { tool_name: "node".into(), binary_name: "npx".into(), alias_name: "npx".into() },
+            RuntimeAlias {
+                tool_name: "node".into(),
+                binary_name: "npm".into(),
+                alias_name: "npm".into(),
+            },
+            RuntimeAlias {
+                tool_name: "node".into(),
+                binary_name: "npx".into(),
+                alias_name: "npx".into(),
+            },
         ],
         "python" => vec![
-            RuntimeAlias { tool_name: "python".into(), binary_name: "python".into(), alias_name: "python3".into() },
-            RuntimeAlias { tool_name: "python".into(), binary_name: "pip".into(), alias_name: "pip".into() },
-            RuntimeAlias { tool_name: "python".into(), binary_name: "pip".into(), alias_name: "pip3".into() },
+            RuntimeAlias {
+                tool_name: "python".into(),
+                binary_name: "python".into(),
+                alias_name: "python3".into(),
+            },
+            RuntimeAlias {
+                tool_name: "python".into(),
+                binary_name: "pip".into(),
+                alias_name: "pip".into(),
+            },
+            RuntimeAlias {
+                tool_name: "python".into(),
+                binary_name: "pip".into(),
+                alias_name: "pip3".into(),
+            },
         ],
-        "go" => vec![
-            RuntimeAlias { tool_name: "go".into(), binary_name: "gofmt".into(), alias_name: "gofmt".into() },
-        ],
+        "go" => vec![RuntimeAlias {
+            tool_name: "go".into(),
+            binary_name: "gofmt".into(),
+            alias_name: "gofmt".into(),
+        }],
         "rust" => vec![
-            RuntimeAlias { tool_name: "rust".into(), binary_name: "cargo".into(), alias_name: "cargo".into() },
-            RuntimeAlias { tool_name: "rust".into(), binary_name: "rustc".into(), alias_name: "rustc".into() },
+            RuntimeAlias {
+                tool_name: "rust".into(),
+                binary_name: "cargo".into(),
+                alias_name: "cargo".into(),
+            },
+            RuntimeAlias {
+                tool_name: "rust".into(),
+                binary_name: "rustc".into(),
+                alias_name: "rustc".into(),
+            },
         ],
         _ => Vec::new(),
     }

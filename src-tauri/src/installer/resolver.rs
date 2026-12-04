@@ -108,14 +108,16 @@ pub fn get_rust_catalog() -> Vec<RemoteVersion> {
             version: "1.76.0".into(),
             lts: Some("Stable".into()),
             release_date: Some("2024-02-08".into()),
-            download_url: "https://static.rust-lang.org/dist/rust-1.76.0-x86_64-pc-windows-msvc.tar.gz".into(),
+            download_url:
+                "https://static.rust-lang.org/dist/rust-1.76.0-x86_64-pc-windows-msvc.tar.gz".into(),
         },
         RemoteVersion {
             tool_name: "rust".into(),
             version: "1.75.0".into(),
             lts: Some("Stable".into()),
             release_date: Some("2023-12-28".into()),
-            download_url: "https://static.rust-lang.org/dist/rust-1.75.0-x86_64-pc-windows-msvc.tar.gz".into(),
+            download_url:
+                "https://static.rust-lang.org/dist/rust-1.75.0-x86_64-pc-windows-msvc.tar.gz".into(),
         },
     ]
 }

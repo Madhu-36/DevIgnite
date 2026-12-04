@@ -40,6 +40,17 @@ jobs:
       - name: Check code formatting
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
 
+      - name: Setup Node.js for frontendDist
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Build frontend assets for Tauri context
+        run: |
+          npm ci
+          npm run build
+
       - name: Run Clippy linter
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 

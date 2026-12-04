@@ -146,19 +146,35 @@ pub fn execute_doctor() -> Result<()> {
     println!("DevIgnite Doctor Diagnostics:");
     println!(
         "  Symlink Integrity : {}",
-        if report.symlink_healthy { "OK" } else { "FAILED" }
+        if report.symlink_healthy {
+            "OK"
+        } else {
+            "FAILED"
+        }
     );
     println!(
         "  PATH Registration : {}",
-        if report.devignite_in_path { "OK" } else { "MISSING" }
+        if report.devignite_in_path {
+            "OK"
+        } else {
+            "MISSING"
+        }
     );
     println!(
         "  Write Permissions : {}",
-        if report.permissions_ok { "OK" } else { "DENIED" }
+        if report.permissions_ok {
+            "OK"
+        } else {
+            "DENIED"
+        }
     );
     println!(
         "  Overall Health    : {}",
-        if report.is_healthy { "Healthy" } else { "Needs Attention" }
+        if report.is_healthy {
+            "Healthy"
+        } else {
+            "Needs Attention"
+        }
     );
 
     for detail in report.error_details {
@@ -192,7 +208,12 @@ mod tests {
 
     #[test]
     fn test_parse_cli_args_use() {
-        let args = vec!["devignite".into(), "use".into(), "Node".into(), "20.11.0".into()];
+        let args = vec![
+            "devignite".into(),
+            "use".into(),
+            "Node".into(),
+            "20.11.0".into(),
+        ];
         assert_eq!(
             parse_cli_args(&args),
             CliCommand::Use {
