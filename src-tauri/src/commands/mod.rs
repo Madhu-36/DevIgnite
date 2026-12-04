@@ -25,10 +25,8 @@ pub fn get_installed_runtimes(state: State<'_, DbState>) -> Result<Vec<Runtime>>
     })?;
 
     let mut runtimes = Vec::new();
-    for r in iter {
-        if let Ok(runtime) = r {
-            runtimes.push(runtime);
-        }
+    for runtime in iter.flatten() {
+        runtimes.push(runtime);
     }
 
     Ok(runtimes)
@@ -276,10 +274,8 @@ pub fn get_switch_history(
     })?;
 
     let mut history = Vec::new();
-    for entry in iter {
-        if let Ok(item) = entry {
-            history.push(item);
-        }
+    for item in iter.flatten() {
+        history.push(item);
     }
     Ok(history)
 }
