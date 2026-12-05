@@ -10,6 +10,9 @@ pub enum CliCommand {
     Version,
     List,
     Use { tool: String, version: String },
+    Pin { tool: String, version: String },
+    Env { scope: Option<String> },
+    CacheClear,
     Doctor,
     RunGui,
 }
@@ -33,6 +36,20 @@ pub fn parse_cli_args(args: &[String]) -> CliCommand {
                 CliCommand::Help
             }
         }
+        "pin" => {
+            if args.len() >= 4 {
+                CliCommand::Pin {
+                    tool: args[2].to_lowercase(),
+                    version: args[3].clone(),
+                }
+            } else {
+                CliCommand::Help
+            }
+        }
+        "env" => CliCommand::Env {
+            scope: args.get(2).map(|s| s.to_lowercase()),
+        },
+        "cache-clear" => CliCommand::CacheClear,
         "doctor" | "diagnose" => CliCommand::Doctor,
         _ => CliCommand::RunGui,
     }
@@ -60,6 +77,9 @@ USAGE:
 COMMANDS:
     list, ls                    List all installed runtimes
     use <tool> <version>        Switch active runtime symlink
+    pin <tool> <version>        Pin default version for a runtime
+    env [scope]                 List sandboxed environment variables
+    cache-clear                 Flush cached runtime download archives
     doctor, diagnose            Run integrity checks and diagnostics
     version, -v, --version      Display DevIgnite version
     help, -h, --help            Print help information
@@ -184,6 +204,39 @@ pub fn execute_doctor() -> Result<()> {
     Ok(())
 }
 
+pub fn execute_pin(tool: &str, version: &str) -> Result<()> {
+    let root = get_devignite_root();
+    let conn = db::init_db(root.join("devignite.db"))?;
+    db::pin_version(&conn, tool, version)?;
+    let _ = db::record_activity(&conn, "PIN", &format!("{}@{}", tool, version), "Pinned via CLI");
+    println!("[OK] Pinned {} to v{}", tool, version);
+    Ok(())
+}
+
+pub fn execute_env(scope: Option<&str>) -> Result<()> {
+    let root = get_devignite_root();
+    let conn = db::init_db(root.join("devignite.db"))?;
+    let vars = db::list_env_vars(&conn, scope)?;
+    if vars.is_empty() {
+        println!("No sandboxed environment variables configured.");
+    } else {
+        for v in vars {
+            println!("[{}] {}={}", v.scope, v.var_key, v.var_value);
+        }
+    }
+    Ok(())
+}
+
+pub fn execute_cache_clear() -> Result<()> {
+    let cache_dir = get_devignite_root().join("cache");
+    if cache_dir.exists() {
+        std::fs::remove_dir_all(&cache_dir)?;
+        std::fs::create_dir_all(&cache_dir)?;
+    }
+    println!("[OK] Cleared archive cache at {}", cache_dir.display());
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,5 +286,28 @@ mod tests {
     fn test_get_devignite_root_default() {
         let root = get_devignite_root();
         assert!(root.to_string_lossy().contains(".devignite"));
+    }
+
+    #[test]
+    fn test_parse_cli_args_extended_commands() {
+        let pin_args = vec!["devignite".into(), "pin".into(), "Python".into(), "3.12.1".into()];
+        assert_eq!(
+            parse_cli_args(&pin_args),
+            CliCommand::Pin {
+                tool: "python".into(),
+                version: "3.12.1".into()
+            }
+        );
+
+        let env_args = vec!["devignite".into(), "env".into(), "NODE".into()];
+        assert_eq!(
+            parse_cli_args(&env_args),
+            CliCommand::Env {
+                scope: Some("node".into())
+            }
+        );
+
+        let cache_args = vec!["devignite".into(), "cache-clear".into()];
+        assert_eq!(parse_cli_args(&cache_args), CliCommand::CacheClear);
     }
 }

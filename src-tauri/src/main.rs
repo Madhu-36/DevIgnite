@@ -2,7 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use devignite::cli::{
-    execute_doctor, execute_list, execute_use, parse_cli_args, print_help, CliCommand,
+    execute_cache_clear, execute_doctor, execute_env, execute_list, execute_pin, execute_use,
+    parse_cli_args, print_help, CliCommand,
 };
 
 fn main() {
@@ -25,6 +26,24 @@ fn main() {
         CliCommand::Use { tool, version } => {
             if let Err(err) = execute_use(&tool, &version) {
                 eprintln!("Error switching runtime: {}", err);
+                std::process::exit(1);
+            }
+        }
+        CliCommand::Pin { tool, version } => {
+            if let Err(err) = execute_pin(&tool, &version) {
+                eprintln!("Error pinning runtime: {}", err);
+                std::process::exit(1);
+            }
+        }
+        CliCommand::Env { scope } => {
+            if let Err(err) = execute_env(scope.as_deref()) {
+                eprintln!("Error reading env vars: {}", err);
+                std::process::exit(1);
+            }
+        }
+        CliCommand::CacheClear => {
+            if let Err(err) = execute_cache_clear() {
+                eprintln!("Error clearing cache: {}", err);
                 std::process::exit(1);
             }
         }
