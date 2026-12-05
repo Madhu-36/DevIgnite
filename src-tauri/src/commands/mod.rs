@@ -739,6 +739,48 @@ pub fn export_diagnostics_report(state: State<'_, DbState>) -> Result<String> {
     serde_json::to_string_pretty(&bundle).map_err(|e| crate::error::AppError::Unknown(e.into()))
 }
 
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct CacheEntry {
+    pub filename: String,
+    pub size_bytes: u64,
+    pub path: String,
+}
+
+#[tauri::command]
+pub fn list_cache_entries() -> Result<Vec<CacheEntry>> {
+    let cache_dir = crate::cli::get_devignite_root().join("cache");
+    let mut entries = Vec::new();
+    if cache_dir.exists() {
+        for item in std::fs::read_dir(&cache_dir)?.flatten() {
+            if let Ok(meta) = item.metadata() {
+                if meta.is_file() {
+                    entries.push(CacheEntry {
+                        filename: item.file_name().to_string_lossy().into_owned(),
+                        size_bytes: meta.len(),
+                        path: item.path().to_string_lossy().into_owned(),
+                    });
+                }
+            }
+        }
+    }
+    entries.sort_by(|a, b| a.filename.cmp(&b.filename));
+    Ok(entries)
+}
+
+#[tauri::command]
+pub fn delete_cache_entry(filename: String) -> Result<()> {
+    if filename.contains('/') || filename.contains('\\') || filename.contains("..") || filename.trim().is_empty() {
+        return Err(crate::error::AppError::Installation(
+            "Invalid cache filename".into(),
+        ));
+    }
+    let cache_file = crate::cli::get_devignite_root().join("cache").join(&filename);
+    if cache_file.exists() && cache_file.is_file() {
+        std::fs::remove_file(&cache_file)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
