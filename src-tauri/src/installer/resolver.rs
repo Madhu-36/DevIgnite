@@ -179,7 +179,10 @@ pub fn resolve_download_url(tool: &str, version: &str, os: &str, arch: &str) -> 
                     )))
                 }
             };
-            Ok(format!("https://golang.org/dl/go{0}.{1}.{2}", ver, platform, ext))
+            Ok(format!(
+                "https://golang.org/dl/go{0}.{1}.{2}",
+                ver, platform, ext
+            ))
         }
         "python" => {
             let target = match (os, arch) {

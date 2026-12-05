@@ -208,7 +208,12 @@ pub fn execute_pin(tool: &str, version: &str) -> Result<()> {
     let root = get_devignite_root();
     let conn = db::init_db(root.join("devignite.db"))?;
     db::pin_version(&conn, tool, version)?;
-    let _ = db::record_activity(&conn, "PIN", &format!("{}@{}", tool, version), "Pinned via CLI");
+    let _ = db::record_activity(
+        &conn,
+        "PIN",
+        &format!("{}@{}", tool, version),
+        "Pinned via CLI",
+    );
     println!("[OK] Pinned {} to v{}", tool, version);
     Ok(())
 }
@@ -290,7 +295,12 @@ mod tests {
 
     #[test]
     fn test_parse_cli_args_extended_commands() {
-        let pin_args = vec!["devignite".into(), "pin".into(), "Python".into(), "3.12.1".into()];
+        let pin_args = vec![
+            "devignite".into(),
+            "pin".into(),
+            "Python".into(),
+            "3.12.1".into(),
+        ];
         assert_eq!(
             parse_cli_args(&pin_args),
             CliCommand::Pin {

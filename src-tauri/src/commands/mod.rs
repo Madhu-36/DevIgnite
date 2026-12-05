@@ -43,7 +43,10 @@ async fn install_runtime_core(
     let norm_version = version.trim().trim_start_matches('v').to_string();
     let devignite_dir = crate::cli::get_devignite_root();
     let cache_dir = devignite_dir.join("cache");
-    let runtime_dir = devignite_dir.join("runtimes").join(&norm_name).join(&norm_version);
+    let runtime_dir = devignite_dir
+        .join("runtimes")
+        .join(&norm_name)
+        .join(&norm_version);
 
     if !cache_dir.exists() {
         std::fs::create_dir_all(&cache_dir)?;
@@ -60,7 +63,11 @@ async fn install_runtime_core(
     let archive_path = cache_dir.join(archive_name);
 
     let checksum_arch = if std::env::consts::OS == "windows" && std::env::consts::ARCH == "x86_64" {
-        if norm_name == "go" { "amd64" } else { "x64" }
+        if norm_name == "go" {
+            "amd64"
+        } else {
+            "x64"
+        }
     } else {
         std::env::consts::ARCH
     };
@@ -100,7 +107,10 @@ async fn install_runtime_core(
         &conn,
         "INSTALL",
         &format!("{}@{}", norm_name, norm_version),
-        &format!("SHA-256: {}", &computed_sha256[..12.min(computed_sha256.len())]),
+        &format!(
+            "SHA-256: {}",
+            &computed_sha256[..12.min(computed_sha256.len())]
+        ),
     );
 
     Ok(())
@@ -146,7 +156,12 @@ pub fn switch_version(name: String, version: String, state: State<'_, DbState>) 
 
         // Log switch history & audit event
         let _ = crate::db::log_switch(&conn, &name, &version);
-        let _ = crate::db::record_activity(&conn, "SWITCH", &format!("{}@{}", name, version), "Activated runtime symlink");
+        let _ = crate::db::record_activity(
+            &conn,
+            "SWITCH",
+            &format!("{}@{}", name, version),
+            "Activated runtime symlink",
+        );
     } else {
         return Err(crate::error::AppError::Installation(
             "Runtime version not found locally".into(),
@@ -158,7 +173,10 @@ pub fn switch_version(name: String, version: String, state: State<'_, DbState>) 
 
 #[tauri::command]
 pub fn uninstall_runtime(name: String, version: String, state: State<'_, DbState>) -> Result<()> {
-    let conn = state.conn.lock().map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
 
     let is_pinned: bool = conn
         .query_row(
@@ -198,7 +216,12 @@ pub fn uninstall_runtime(name: String, version: String, state: State<'_, DbState
         "DELETE FROM installed_runtimes WHERE tool_name = ?1 AND version = ?2",
         rusqlite::params![name, version],
     )?;
-    let _ = crate::db::record_activity(&conn, "UNINSTALL", &format!("{}@{}", name, version), "Removed runtime installation");
+    let _ = crate::db::record_activity(
+        &conn,
+        "UNINSTALL",
+        &format!("{}@{}", name, version),
+        "Removed runtime installation",
+    );
 
     Ok(())
 }
@@ -752,14 +775,12 @@ pub fn list_cache_entries() -> Result<Vec<CacheEntry>> {
     let mut entries = Vec::new();
     if cache_dir.exists() {
         for item in std::fs::read_dir(&cache_dir)?.flatten() {
-            if let Ok(meta) = item.metadata() {
-                if meta.is_file() {
-                    entries.push(CacheEntry {
-                        filename: item.file_name().to_string_lossy().into_owned(),
-                        size_bytes: meta.len(),
-                        path: item.path().to_string_lossy().into_owned(),
-                    });
-                }
+            if let Some(meta) = item.metadata().ok().filter(|m| m.is_file()) {
+                entries.push(CacheEntry {
+                    filename: item.file_name().to_string_lossy().into_owned(),
+                    size_bytes: meta.len(),
+                    path: item.path().to_string_lossy().into_owned(),
+                });
             }
         }
     }
@@ -769,12 +790,18 @@ pub fn list_cache_entries() -> Result<Vec<CacheEntry>> {
 
 #[tauri::command]
 pub fn delete_cache_entry(filename: String) -> Result<()> {
-    if filename.contains('/') || filename.contains('\\') || filename.contains("..") || filename.trim().is_empty() {
+    if filename.contains('/')
+        || filename.contains('\\')
+        || filename.contains("..")
+        || filename.trim().is_empty()
+    {
         return Err(crate::error::AppError::Installation(
             "Invalid cache filename".into(),
         ));
     }
-    let cache_file = crate::cli::get_devignite_root().join("cache").join(&filename);
+    let cache_file = crate::cli::get_devignite_root()
+        .join("cache")
+        .join(&filename);
     if cache_file.exists() && cache_file.is_file() {
         std::fs::remove_file(&cache_file)?;
     }
@@ -815,6 +842,28 @@ pub fn export_tool_versions_cmd(state: State<'_, DbState>) -> Result<String> {
         runtimes: map,
     };
     Ok(crate::config::export_tool_versions(&cfg))
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct SystemInfo {
+    pub os: String,
+    pub arch: String,
+    pub app_version: String,
+    pub devignite_root: String,
+    pub bin_dir: String,
+}
+
+#[tauri::command]
+pub fn get_system_info() -> Result<SystemInfo> {
+    let root = crate::cli::get_devignite_root();
+    let bin_dir = root.join("bin");
+    Ok(SystemInfo {
+        os: std::env::consts::OS.to_string(),
+        arch: std::env::consts::ARCH.to_string(),
+        app_version: env!("CARGO_PKG_VERSION").to_string(),
+        devignite_root: root.to_string_lossy().into_owned(),
+        bin_dir: bin_dir.to_string_lossy().into_owned(),
+    })
 }
 
 #[cfg(test)]

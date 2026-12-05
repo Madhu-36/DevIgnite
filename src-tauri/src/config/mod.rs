@@ -10,7 +10,12 @@ pub struct ProjectConfig {
 }
 
 pub fn find_project_config(dir: &Path) -> Option<PathBuf> {
-    let candidates = [".devigniterc", ".devigniterc.json", ".devignite.json", ".tool-versions"];
+    let candidates = [
+        ".devigniterc",
+        ".devigniterc.json",
+        ".devignite.json",
+        ".tool-versions",
+    ];
     for name in &candidates {
         let p = dir.join(name);
         if p.exists() {
@@ -63,12 +68,7 @@ pub fn export_tool_versions(config: &ProjectConfig) -> String {
 
 pub fn parse_project_config(file_path: &Path) -> Result<ProjectConfig> {
     let content = std::fs::read_to_string(file_path)?;
-    if file_path
-        .file_name()
-        .and_then(|n| n.to_str())
-        .map(|n| n == ".tool-versions")
-        .unwrap_or(false)
-    {
+    if file_path.file_name().and_then(|n| n.to_str()) == Some(".tool-versions") {
         return Ok(parse_tool_versions(&content));
     }
 

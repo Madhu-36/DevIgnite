@@ -60,7 +60,8 @@ pub fn run() {
             commands::list_cache_entries,
             commands::delete_cache_entry,
             commands::import_tool_versions,
-            commands::export_tool_versions_cmd
+            commands::export_tool_versions_cmd,
+            commands::get_system_info
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

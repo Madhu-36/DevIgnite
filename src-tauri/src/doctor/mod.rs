@@ -163,7 +163,10 @@ pub fn run_diagnostics(bin_dir: &PathBuf) -> Result<DiagnosticReport> {
     if let Some(runtimes_dir) = bin_dir.parent().map(|p| p.join("runtimes")) {
         let empty_dirs = detect_empty_runtime_dirs(&runtimes_dir);
         if !empty_dirs.is_empty() {
-            error_details.push(format!("Empty runtime directories detected: {:?}", empty_dirs));
+            error_details.push(format!(
+                "Empty runtime directories detected: {:?}",
+                empty_dirs
+            ));
         }
     }
 
