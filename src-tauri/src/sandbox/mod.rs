@@ -12,10 +12,20 @@ use winapi::um::winuser::{
     SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE,
 };
 
-pub fn create_symlink(target: &Path, link: &Path) -> Result<()> {
-    if link.exists() || link.is_symlink() {
-        std::fs::remove_file(link).or_else(|_| std::fs::remove_dir_all(link))?;
+pub fn remove_symlink(link: &Path) -> Result<()> {
+    if !link.exists() && !link.is_symlink() {
+        return Ok(());
     }
+    if link.is_dir() {
+        std::fs::remove_dir(link)?;
+    } else {
+        std::fs::remove_file(link)?;
+    }
+    Ok(())
+}
+
+pub fn create_symlink(target: &Path, link: &Path) -> Result<()> {
+    remove_symlink(link)?;
 
     if let Some(parent) = link.parent() {
         if !parent.exists() {
@@ -216,6 +226,24 @@ pub fn generate_shell_init_script(
     lines.join("\n") + "\n"
 }
 
+pub fn patch_shell_profile(profile_path: &Path, bin_dir: &Path) -> Result<bool> {
+    let existing = if profile_path.exists() {
+        std::fs::read_to_string(profile_path)?
+    } else {
+        String::new()
+    };
+
+    let bin_marker = bin_dir.to_string_lossy();
+    if existing.contains(bin_marker.as_ref()) {
+        return Ok(false);
+    }
+
+    let snippet = generate_shell_export_snippet(bin_dir);
+    let updated = format!("{}{}", existing, snippet);
+    std::fs::write(profile_path, updated)?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -268,5 +296,22 @@ mod tests {
         let zsh = generate_shell_init_script("zsh", bin, &vars);
         assert!(zsh.contains("export PATH="));
         assert!(zsh.contains("export NODE_ENV=\"production\""));
+    }
+
+    #[test]
+    fn test_patch_shell_profile_idempotent() {
+        let temp_file = std::env::temp_dir().join("devignite_test_zshrc");
+        let _ = std::fs::remove_file(&temp_file);
+        let bin = Path::new("/tmp/.devignite/bin");
+
+        let first = patch_shell_profile(&temp_file, bin).unwrap();
+        assert!(first);
+
+        let second = patch_shell_profile(&temp_file, bin).unwrap();
+        assert!(!second);
+
+        let content = std::fs::read_to_string(&temp_file).unwrap();
+        assert_eq!(content.matches(".devignite/bin").count(), 1);
+        let _ = std::fs::remove_file(&temp_file);
     }
 }
