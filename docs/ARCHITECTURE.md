@@ -57,14 +57,24 @@ graph TD
   - Unix: Inspects `.zshrc`, `.bashrc`, and `.config/fish/config.fish` to prepend `~/.devignite/bin`.
 
 ### 3.2 Security & Download Pipeline (`src-tauri/src/installer/`)
-- **Streaming Verification**: Incoming byte streams are piped through `sha2::Sha256` digest calculators while emitting progress metrics to Tauri IPC.
+- **Cross-Platform URL Resolver (`resolver.rs`)**: Maps Node.js, Python (`python-build-standalone`), Go, and Rust releases across `windows`, `macos`, and `linux` (`x86_64`, `aarch64`) targets and selects `.zip` vs `.tar.gz` filenames safely via `semver::resolve_archive_filename`.
+- **Streaming Verification**: Incoming byte streams are piped through `sha2::Sha256` digest calculators while emitting `download-progress` events over Tauri IPC.
 - **Zip-Slip Mitigation**: Archive extractors validate every destination path against the base sandbox directory, rejecting entries containing `..` or leading directory separators.
 
 ### 3.3 DevIgnite Doctor (`src-tauri/src/doctor/`)
-- Detects dangling/orphaned symlinks in `~/.devignite/bin/`.
-- Scans `PATH` for conflicting global runtime binaries (e.g. `C:\Program Files\nodejs`).
-- Validates read/write/execute permissions across `~/.devignite/`.
-- Offers programmatic auto-fix remediations.
+- Detects dangling/orphaned symlinks in `~/.devignite/bin/` and empty runtime folders under `~/.devignite/runtimes/`.
+- Inspects live `PATH` registration and flags conflicting global runtime binaries shadowing `~/.devignite/bin/`.
+- Probes directory write permissions and inspects Windows Developer Mode registry flags.
+- Performs EOL vulnerability advisories (`check_runtime_advisories`) and offers programmatic auto-fix remediations and full JSON diagnostics export.
 
 ### 3.4 State Management & Database (`src-tauri/src/db/`)
-Tracks runtime metadata, SHA256 checksums, and activation flags in an embedded SQLite database using `rusqlite`.
+Tracks state in an embedded SQLite database (`~/.devignite/devignite.db`) across four versioned migrations (`schema_migrations`):
+- `installed_runtimes`: Tool name, semver string, install path, computed SHA-256 digest, and active symlink flag.
+- `system_config`: User preferences (`auto_doctor`, `strict_checksum`, `theme`).
+- `runtime_switch_history`: Audit trail of version switches.
+- `sandbox_env_vars`: Scoped (`global`, `node`, `python`, `go`, `rust`) environment variables.
+- `runtime_pins`: Pinned default versions protected from accidental removal.
+- `activity_logs`: Timestamped security & lifecycle audit trail (`INSTALL`, `SWITCH`, `PIN`, `UNINSTALL`).
+
+### 3.5 Project Workspace Configuration (`src-tauri/src/config/`)
+Detects `.devigniterc`, `.devigniterc.json`, `.devignite.json`, and asdf-compatible `.tool-versions` files in the active directory for unified multi-runtime switching.
