@@ -1,8 +1,9 @@
 use crate::db::{DbState, Runtime};
 use crate::doctor::{fix_broken_symlinks, run_diagnostics, AutoFixResult, DiagnosticReport};
 use crate::error::Result;
-use crate::installer::resolver::{get_catalog_for_tool, RemoteVersion};
-use tauri::State;
+use crate::installer::resolver::{get_catalog_for_tool, resolve_download_url, RemoteVersion};
+use crate::installer::semver::resolve_archive_filename;
+use tauri::{Emitter, State};
 
 #[tauri::command]
 pub fn get_installed_runtimes(state: State<'_, DbState>) -> Result<Vec<Runtime>> {
@@ -32,45 +33,87 @@ pub fn get_installed_runtimes(state: State<'_, DbState>) -> Result<Vec<Runtime>>
     Ok(runtimes)
 }
 
-#[tauri::command]
-pub async fn install_runtime(
-    name: String,
-    version: String,
-    state: State<'_, DbState>,
+async fn install_runtime_core(
+    name: &str,
+    version: &str,
+    state: &State<'_, DbState>,
+    app: Option<&tauri::AppHandle>,
 ) -> Result<()> {
+    let norm_name = name.trim().to_lowercase();
+    let norm_version = version.trim().trim_start_matches('v').to_string();
     let devignite_dir = crate::cli::get_devignite_root();
     let cache_dir = devignite_dir.join("cache");
-    let runtime_dir = devignite_dir.join("runtimes").join(&name).join(&version);
+    let runtime_dir = devignite_dir.join("runtimes").join(&norm_name).join(&norm_version);
 
     if !cache_dir.exists() {
         std::fs::create_dir_all(&cache_dir)?;
     }
 
-    // Resolve URL (Mocking for now based on Node.js/Python, assuming win-x64)
-    let url = match name.as_str() {
-        "node" => format!("https://nodejs.org/dist/v{0}/node-v{0}-win-x64.zip", version),
-        "go" => format!("https://golang.org/dl/go{0}.windows-amd64.zip", version),
-        "python" => format!("https://github.com/indygreg/python-build-standalone/releases/download/20240224/cpython-{0}+20240224-x86_64-pc-windows-msvc-shared-install_only.tar.gz", version),
-        "rust" => format!("https://static.rust-lang.org/dist/rust-{0}-x86_64-pc-windows-msvc.tar.gz", version),
-        _ => return Err(crate::error::AppError::Installation(format!("Unsupported runtime: {}", name))),
+    let url = resolve_download_url(
+        &norm_name,
+        &norm_version,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+    )?;
+
+    let archive_name = resolve_archive_filename(&norm_name, &norm_version, &url);
+    let archive_path = cache_dir.join(archive_name);
+
+    let checksum_arch = if std::env::consts::OS == "windows" && std::env::consts::ARCH == "x86_64" {
+        if norm_name == "go" { "amd64" } else { "x64" }
+    } else {
+        std::env::consts::ARCH
     };
+    let expected_checksum = crate::installer::get_known_checksum(
+        &norm_name,
+        &norm_version,
+        std::env::consts::OS,
+        checksum_arch,
+    );
 
-    let archive_path = cache_dir.join(format!("{}-{}.zip", name, version));
+    let app_handle = app.cloned();
+    let computed_sha256 = crate::installer::download_and_verify_with_progress(
+        &norm_name,
+        &norm_version,
+        &url,
+        &archive_path,
+        expected_checksum,
+        Some(move |progress: crate::installer::DownloadProgress| {
+            if let Some(ref handle) = app_handle {
+                let _ = handle.emit("download-progress", progress);
+            }
+        }),
+    )
+    .await?;
 
-    crate::installer::download_and_verify(&url, &archive_path, None).await?;
     crate::installer::unpack_archive(&archive_path, &runtime_dir)?;
 
-    // Insert into DB
     let conn = state
         .conn
         .lock()
         .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     conn.execute(
         "INSERT INTO installed_runtimes (tool_name, version, path, sha256_checksum, is_active) VALUES (?1, ?2, ?3, ?4, ?5)",
-        rusqlite::params![name, version, runtime_dir.to_string_lossy().to_string(), "unknown", false],
+        rusqlite::params![norm_name, norm_version, runtime_dir.to_string_lossy().to_string(), computed_sha256, false],
     )?;
+    let _ = crate::db::record_activity(
+        &conn,
+        "INSTALL",
+        &format!("{}@{}", norm_name, norm_version),
+        &format!("SHA-256: {}", &computed_sha256[..12.min(computed_sha256.len())]),
+    );
 
     Ok(())
+}
+
+#[tauri::command]
+pub async fn install_runtime(
+    name: String,
+    version: String,
+    state: State<'_, DbState>,
+    app: tauri::AppHandle,
+) -> Result<()> {
+    install_runtime_core(&name, &version, &state, Some(&app)).await
 }
 
 #[tauri::command]
@@ -376,12 +419,13 @@ pub struct BatchInstallResult {
 pub async fn install_runtimes_batch(
     requests: Vec<(String, String)>,
     state: State<'_, DbState>,
+    app: tauri::AppHandle,
 ) -> Result<BatchInstallResult> {
     let mut installed = Vec::new();
     let mut failed = Vec::new();
 
     for (tool, version) in requests {
-        match install_runtime(tool.clone(), version.clone(), state.clone()).await {
+        match install_runtime_core(&tool, &version, &state, Some(&app)).await {
             Ok(_) => installed.push(format!("{}@{}", tool, version)),
             Err(e) => failed.push((format!("{}@{}", tool, version), e.to_string())),
         }
@@ -394,6 +438,7 @@ pub async fn install_runtimes_batch(
 pub async fn import_runtimes_config(
     json_manifest: String,
     state: State<'_, DbState>,
+    app: tauri::AppHandle,
 ) -> Result<BatchInstallResult> {
     let payload: ConfigExportPayload = serde_json::from_str(&json_manifest).map_err(|e| {
         crate::error::AppError::ConfigNotFound(format!("Invalid manifest JSON: {}", e))
@@ -405,7 +450,7 @@ pub async fn import_runtimes_config(
         .map(|r| (r.tool_name, r.version))
         .collect();
 
-    install_runtimes_batch(requests, state).await
+    install_runtimes_batch(requests, state, app).await
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
