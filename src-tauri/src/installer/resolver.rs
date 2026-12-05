@@ -1,3 +1,4 @@
+use crate::error::{AppError, Result};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -135,5 +136,121 @@ pub fn get_catalog_for_tool(tool: &str) -> Vec<RemoteVersion> {
             all.extend(get_rust_catalog());
             all
         }
+    }
+}
+
+pub fn resolve_download_url(tool: &str, version: &str, os: &str, arch: &str) -> Result<String> {
+    let norm_tool = tool.trim().to_lowercase();
+    let ver = version.trim().trim_start_matches('v');
+
+    match norm_tool.as_str() {
+        "node" => {
+            let (platform, ext) = match (os, arch) {
+                ("windows", "aarch64") => ("win-arm64", "zip"),
+                ("windows", _) => ("win-x64", "zip"),
+                ("macos", "aarch64") => ("darwin-arm64", "tar.gz"),
+                ("macos", _) => ("darwin-x64", "tar.gz"),
+                ("linux", "aarch64") => ("linux-arm64", "tar.gz"),
+                ("linux", _) => ("linux-x64", "tar.gz"),
+                _ => {
+                    return Err(AppError::Installation(format!(
+                        "Unsupported OS/arch for Node.js: {}/{}",
+                        os, arch
+                    )))
+                }
+            };
+            Ok(format!(
+                "https://nodejs.org/dist/v{0}/node-v{0}-{1}.{2}",
+                ver, platform, ext
+            ))
+        }
+        "go" => {
+            let (platform, ext) = match (os, arch) {
+                ("windows", "aarch64") => ("windows-arm64", "zip"),
+                ("windows", _) => ("windows-amd64", "zip"),
+                ("macos", "aarch64") => ("darwin-arm64", "tar.gz"),
+                ("macos", _) => ("darwin-amd64", "tar.gz"),
+                ("linux", "aarch64") => ("linux-arm64", "tar.gz"),
+                ("linux", _) => ("linux-amd64", "tar.gz"),
+                _ => {
+                    return Err(AppError::Installation(format!(
+                        "Unsupported OS/arch for Go: {}/{}",
+                        os, arch
+                    )))
+                }
+            };
+            Ok(format!("https://golang.org/dl/go{0}.{1}.{2}", ver, platform, ext))
+        }
+        "python" => {
+            let target = match (os, arch) {
+                ("windows", _) => "x86_64-pc-windows-msvc-shared-install_only",
+                ("macos", "aarch64") => "aarch64-apple-darwin-install_only",
+                ("macos", _) => "x86_64-apple-darwin-install_only",
+                ("linux", "aarch64") => "aarch64-unknown-linux-gnu-install_only",
+                ("linux", _) => "x86_64-unknown-linux-gnu-install_only",
+                _ => {
+                    return Err(AppError::Installation(format!(
+                        "Unsupported OS/arch for Python: {}/{}",
+                        os, arch
+                    )))
+                }
+            };
+            Ok(format!(
+                "https://github.com/indygreg/python-build-standalone/releases/download/20240224/cpython-{0}+20240224-{1}.tar.gz",
+                ver, target
+            ))
+        }
+        "rust" => {
+            let triple = match (os, arch) {
+                ("windows", "aarch64") => "aarch64-pc-windows-msvc",
+                ("windows", _) => "x86_64-pc-windows-msvc",
+                ("macos", "aarch64") => "aarch64-apple-darwin",
+                ("macos", _) => "x86_64-apple-darwin",
+                ("linux", "aarch64") => "aarch64-unknown-linux-gnu",
+                ("linux", _) => "x86_64-unknown-linux-gnu",
+                _ => {
+                    return Err(AppError::Installation(format!(
+                        "Unsupported OS/arch for Rust: {}/{}",
+                        os, arch
+                    )))
+                }
+            };
+            Ok(format!(
+                "https://static.rust-lang.org/dist/rust-{0}-{1}.tar.gz",
+                ver, triple
+            ))
+        }
+        _ => Err(AppError::Installation(format!(
+            "Unsupported runtime: {}",
+            tool
+        ))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_resolve_download_url_cross_platform() {
+        let win_node = resolve_download_url("node", "20.11.0", "windows", "x86_64").unwrap();
+        assert_eq!(
+            win_node,
+            "https://nodejs.org/dist/v20.11.0/node-v20.11.0-win-x64.zip"
+        );
+
+        let mac_arm_node = resolve_download_url("node", "v20.11.0", "macos", "aarch64").unwrap();
+        assert_eq!(
+            mac_arm_node,
+            "https://nodejs.org/dist/v20.11.0/node-v20.11.0-darwin-arm64.tar.gz"
+        );
+
+        let linux_go = resolve_download_url("go", "1.22.0", "linux", "x86_64").unwrap();
+        assert_eq!(
+            linux_go,
+            "https://golang.org/dl/go1.22.0.linux-amd64.tar.gz"
+        );
+
+        assert!(resolve_download_url("ruby", "3.3.0", "linux", "x86_64").is_err());
     }
 }
