@@ -139,3 +139,17 @@ export interface ActivityLogEntry {
   details: string;
   created_at: string;
 }
+
+export interface CacheEntry {
+  filename: string;
+  size_bytes: number;
+  path: string;
+}
+
+export interface SystemInfo {
+  os: string;
+  arch: string;
+  app_version: string;
+  devignite_root: string;
+  bin_dir: string;
+}
