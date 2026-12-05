@@ -160,6 +160,13 @@ pub fn run_diagnostics(bin_dir: &PathBuf) -> Result<DiagnosticReport> {
         ));
     }
 
+    if let Some(runtimes_dir) = bin_dir.parent().map(|p| p.join("runtimes")) {
+        let empty_dirs = detect_empty_runtime_dirs(&runtimes_dir);
+        if !empty_dirs.is_empty() {
+            error_details.push(format!("Empty runtime directories detected: {:?}", empty_dirs));
+        }
+    }
+
     #[cfg(windows)]
     let windows_developer_mode = {
         use winreg::enums::HKEY_LOCAL_MACHINE;
@@ -221,6 +228,37 @@ pub fn fix_broken_symlinks(bin_dir: &PathBuf) -> Result<AutoFixResult> {
     })
 }
 
+pub fn detect_empty_runtime_dirs(runtimes_dir: &std::path::Path) -> Vec<String> {
+    let mut empty_dirs = Vec::new();
+    if !runtimes_dir.exists() {
+        return empty_dirs;
+    }
+
+    if let Ok(tools) = std::fs::read_dir(runtimes_dir) {
+        for tool_entry in tools.flatten() {
+            let tool_path = tool_entry.path();
+            if !tool_path.is_dir() {
+                continue;
+            }
+            if let Ok(versions) = std::fs::read_dir(&tool_path) {
+                for ver_entry in versions.flatten() {
+                    let ver_path = ver_entry.path();
+                    if ver_path.is_dir() {
+                        let is_empty = std::fs::read_dir(&ver_path)
+                            .map(|mut d| d.next().is_none())
+                            .unwrap_or(false);
+                        if is_empty {
+                            empty_dirs.push(ver_path.to_string_lossy().into_owned());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    empty_dirs
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -251,6 +289,23 @@ mod tests {
         let temp = std::env::temp_dir().join("devignite_doctor_perm_test");
         let _ = std::fs::create_dir_all(&temp);
         assert!(check_directory_writable(&temp));
+        let _ = std::fs::remove_dir_all(&temp);
+    }
+
+    #[test]
+    fn test_detect_empty_runtime_dirs() {
+        let temp = std::env::temp_dir().join("devignite_doctor_empty_rt_test");
+        let _ = std::fs::remove_dir_all(&temp);
+        let empty_ver = temp.join("node").join("20.11.0");
+        let populated_ver = temp.join("python").join("3.12.1");
+        std::fs::create_dir_all(&empty_ver).unwrap();
+        std::fs::create_dir_all(&populated_ver).unwrap();
+        std::fs::write(populated_ver.join("python.exe"), b"bin").unwrap();
+
+        let empty = detect_empty_runtime_dirs(&temp);
+        assert_eq!(empty.len(), 1);
+        assert!(empty[0].contains("20.11.0"));
+
         let _ = std::fs::remove_dir_all(&temp);
     }
 }
