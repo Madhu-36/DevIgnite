@@ -144,8 +144,9 @@ pub fn switch_version(name: String, version: String, state: State<'_, DbState>) 
             rusqlite::params![name, version],
         )?;
 
-        // Log switch history
+        // Log switch history & audit event
         let _ = crate::db::log_switch(&conn, &name, &version);
+        let _ = crate::db::record_activity(&conn, "SWITCH", &format!("{}@{}", name, version), "Activated runtime symlink");
     } else {
         return Err(crate::error::AppError::Installation(
             "Runtime version not found locally".into(),
@@ -157,21 +158,47 @@ pub fn switch_version(name: String, version: String, state: State<'_, DbState>) 
 
 #[tauri::command]
 pub fn uninstall_runtime(name: String, version: String, state: State<'_, DbState>) -> Result<()> {
-    let devignite_dir = crate::cli::get_devignite_root();
-    let runtime_dir = devignite_dir.join("runtimes").join(&name).join(&version);
+    let conn = state.conn.lock().map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
 
+    let is_pinned: bool = conn
+        .query_row(
+            "SELECT count(*) > 0 FROM runtime_pins WHERE tool_name = ?1 AND version = ?2",
+            rusqlite::params![name.to_lowercase(), version],
+            |row| row.get(0),
+        )
+        .unwrap_or(false);
+
+    if is_pinned {
+        return Err(crate::error::AppError::Installation(format!(
+            "{} v{} is currently pinned. Unpin it before uninstalling.",
+            name, version
+        )));
+    }
+
+    let was_active: bool = conn
+        .query_row(
+            "SELECT is_active FROM installed_runtimes WHERE tool_name = ?1 AND version = ?2",
+            rusqlite::params![name, version],
+            |row| row.get(0),
+        )
+        .unwrap_or(false);
+
+    let devignite_dir = crate::cli::get_devignite_root();
+    if was_active {
+        let symlink_path = devignite_dir.join("bin").join(&name);
+        let _ = crate::sandbox::remove_symlink(&symlink_path);
+    }
+
+    let runtime_dir = devignite_dir.join("runtimes").join(&name).join(&version);
     if runtime_dir.exists() {
         std::fs::remove_dir_all(&runtime_dir)?;
     }
 
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
     conn.execute(
         "DELETE FROM installed_runtimes WHERE tool_name = ?1 AND version = ?2",
         rusqlite::params![name, version],
     )?;
+    let _ = crate::db::record_activity(&conn, "UNINSTALL", &format!("{}@{}", name, version), "Removed runtime installation");
 
     Ok(())
 }
