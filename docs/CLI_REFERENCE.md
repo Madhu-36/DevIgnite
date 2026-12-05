@@ -31,10 +31,35 @@ Runs comprehensive diagnostic checks on symlinks, file permissions, and PATH sha
 
 ```bash
 $ devignite doctor
-[OK] Symlinks intact in ~/.devignite/bin
-[OK] DevIgnite is registered in User PATH
-[OK] Write permissions confirmed across ~/.devignite/
-System health: 100% (Healthy)
+DevIgnite Doctor Diagnostics:
+  Symlink Integrity : OK
+  PATH Registration : OK
+  Write Permissions : OK
+  Overall Health    : Healthy
+```
+
+### `devignite pin <tool> <version>`
+Pins the default version for a runtime inside SQLite (`runtime_pins`) to guard against accidental uninstallation.
+
+```bash
+$ devignite pin node 20.11.0
+[OK] Pinned node to v20.11.0
+```
+
+### `devignite env [scope]`
+Lists sandboxed environment variables stored in DevIgnite's local SQLite configuration (optionally filtered by scope such as `global`, `node`, or `python`).
+
+```bash
+$ devignite env node
+[node] NODE_ENV=development
+```
+
+### `devignite cache-clear`
+Flushes all downloaded archives under `~/.devignite/cache/`.
+
+```bash
+$ devignite cache-clear
+[OK] Cleared archive cache at ~/.devignite/cache
 ```
 
 ---
