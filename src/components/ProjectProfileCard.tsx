@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
-import { FolderGit2, Check, FileCode, Play, Sparkles } from 'lucide-react';
+import { FolderGit2, Check, FileCode, Play, Sparkles, RefreshCw } from 'lucide-react';
 import { ProjectConfig } from '../types';
 import { useDevIgniteStore } from '../store/useDevIgniteStore';
 
@@ -55,13 +55,22 @@ export const ProjectProfileCard: React.FC = () => {
       <div className="flex items-center justify-between">
         <div className="flex items-center space-x-2 text-white font-medium text-xs">
           <FolderGit2 size={16} className="text-blue-400" />
-          <span>Project Environment (.devigniterc)</span>
+          <span>Project Environment (.devigniterc / .tool-versions)</span>
         </div>
-        {config && (
-          <span className="text-[11px] font-mono text-gray-400">
-            {config.name || 'Workspace Profile'}
-          </span>
-        )}
+        <div className="flex items-center space-x-2">
+          {config && (
+            <span className="text-[11px] font-mono text-gray-400">
+              {config.name || 'Workspace Profile'}
+            </span>
+          )}
+          <button
+            onClick={fetchConfig}
+            className="text-gray-400 hover:text-white p-1 rounded hover:bg-gray-800 transition-colors"
+            title="Reload workspace profile"
+          >
+            <RefreshCw size={12} />
+          </button>
+        </div>
       </div>
 
       {config ? (
