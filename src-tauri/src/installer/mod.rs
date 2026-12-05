@@ -72,22 +72,40 @@ pub fn create_http_client() -> Client {
         .unwrap_or_else(|_| Client::new())
 }
 
-pub async fn download_and_verify(
+pub async fn download_and_verify_with_progress<F>(
+    tool_name: &str,
+    version: &str,
     url: &str,
     output_path: &PathBuf,
     expected_sha256: Option<&str>,
-) -> Result<()> {
+    on_progress: Option<F>,
+) -> Result<String>
+where
+    F: Fn(DownloadProgress),
+{
     let client = create_http_client();
     let res = client.get(url).send().await?.error_for_status()?;
+    let total_bytes = res.content_length();
 
     let mut file = File::create(output_path).await?;
     let mut hasher = Sha256::new();
     let mut stream = res.bytes_stream();
+    let mut downloaded_bytes: u64 = 0;
 
     while let Some(chunk_result) = stream.next().await {
         let chunk = chunk_result?;
         file.write_all(&chunk).await?;
         hasher.update(&chunk);
+        downloaded_bytes += chunk.len() as u64;
+
+        if let Some(ref cb) = on_progress {
+            cb(DownloadProgress::new(
+                tool_name,
+                version,
+                downloaded_bytes,
+                total_bytes,
+            ));
+        }
     }
 
     file.flush().await?;
@@ -95,8 +113,8 @@ pub async fn download_and_verify(
     let hash = format!("{:x}", hasher.finalize());
 
     if let Some(expected) = expected_sha256 {
-        if expected != hash {
-            let _ = tokio::fs::remove_file(output_path).await; // clean up on mismatch
+        if !expected.eq_ignore_ascii_case(&hash) {
+            let _ = tokio::fs::remove_file(output_path).await;
             return Err(AppError::ChecksumMismatch {
                 expected: expected.to_string(),
                 actual: hash,
@@ -104,7 +122,23 @@ pub async fn download_and_verify(
         }
     }
 
-    Ok(())
+    Ok(hash)
+}
+
+pub async fn download_and_verify(
+    url: &str,
+    output_path: &PathBuf,
+    expected_sha256: Option<&str>,
+) -> Result<String> {
+    download_and_verify_with_progress(
+        "runtime",
+        "latest",
+        url,
+        output_path,
+        expected_sha256,
+        None::<fn(DownloadProgress)>,
+    )
+    .await
 }
 
 pub fn unpack_archive(archive_path: &PathBuf, dest_dir: &PathBuf) -> Result<()> {
@@ -216,5 +250,20 @@ mod tests {
         let url = "https://golang.org/dl/go1.22.0.windows-amd64.zip";
         let resolved = resolve_mirror_url("go", url, Some("https://npmmirror.com/mirrors/node/"));
         assert_eq!(resolved, url);
+    }
+
+    #[test]
+    fn test_download_progress_percentage() {
+        let progress = DownloadProgress::new("node", "20.11.0", 50, Some(200));
+        assert!((progress.percentage - 25.0).abs() < 0.01);
+
+        let unknown = DownloadProgress::new("node", "20.11.0", 50, None);
+        assert_eq!(unknown.percentage, 0.0);
+    }
+
+    #[test]
+    fn test_get_known_checksum_lookup() {
+        assert!(get_known_checksum("node", "20.11.0", "windows", "x64").is_some());
+        assert!(get_known_checksum("node", "99.99.99", "windows", "x64").is_none());
     }
 }
