@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.5.0] - 2026-12-05
+
+### Added
+- Cross-platform release URL resolution (`resolve_download_url`) for Windows, macOS, and Linux targets (`x86_64` and `aarch64`).
+- Real-time `download-progress` event streaming with `DownloadProgressBar` UI meter and verified SHA-256 checksum persistence.
+- Selective archive cache inspection and pruning (`list_cache_entries`, `delete_cache_entry`, `CacheManagerModal`).
+- Interoperable `.tool-versions` parser, serializer, and settings converter (`import_tool_versions`, `export_tool_versions_cmd`).
+- Idempotent Unix shell profile patching (`patch_shell_profile`) and safe directory junction/symlink removal (`remove_symlink`).
+- Extended headless CLI subcommands (`pin`, `env`, `cache-clear`), host system metadata command (`get_system_info`), `ActivityLogModal`, and `ShortcutsHelpModal`.
+- Stale/empty runtime directory detection in DevIgnite Doctor (`detect_empty_runtime_dirs`) and SQLite-persisted theme preferences.
+
+### Fixed
+- Resolved `.tar.gz` vs `.zip` archive filename detection in `install_runtime` instead of hardcoding `.zip`.
+- Guarded pinned runtimes from uninstallation and automatically cleaned up active symlinks in `~/.devignite/bin/` during `uninstall_runtime`.
+
+---
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
