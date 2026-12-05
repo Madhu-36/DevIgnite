@@ -781,6 +781,42 @@ pub fn delete_cache_entry(filename: String) -> Result<()> {
     Ok(())
 }
 
+#[tauri::command]
+pub fn import_tool_versions(
+    content: String,
+    write_rc: Option<bool>,
+    dir_path: Option<String>,
+) -> Result<crate::config::ProjectConfig> {
+    let parsed = crate::config::parse_tool_versions(&content);
+    if write_rc.unwrap_or(false) {
+        let dir = match dir_path {
+            Some(d) => std::path::PathBuf::from(d),
+            None => std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")),
+        };
+        let target = dir.join(".devigniterc.json");
+        let serialized = serde_json::to_string_pretty(&parsed)
+            .map_err(|e| crate::error::AppError::Unknown(e.into()))?;
+        std::fs::write(&target, serialized)?;
+    }
+    Ok(parsed)
+}
+
+#[tauri::command]
+pub fn export_tool_versions_cmd(state: State<'_, DbState>) -> Result<String> {
+    let runtimes = get_installed_runtimes(state)?;
+    let mut map = std::collections::HashMap::new();
+    for rt in runtimes {
+        if rt.is_active || !map.contains_key(&rt.tool_name) {
+            map.insert(rt.tool_name, rt.version);
+        }
+    }
+    let cfg = crate::config::ProjectConfig {
+        name: Some("devignite".into()),
+        runtimes: map,
+    };
+    Ok(crate::config::export_tool_versions(&cfg))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
