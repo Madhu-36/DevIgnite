@@ -10,6 +10,10 @@ import { BatchInstallModal } from './components/BatchInstallModal';
 import { RuntimeAliasesModal } from './components/RuntimeAliasesModal';
 import { EnvVarsModal } from './components/EnvVarsModal';
 import { ShellSetupModal } from './components/ShellSetupModal';
+import { ActivityLogModal } from './components/ActivityLogModal';
+import { CacheManagerModal } from './components/CacheManagerModal';
+import { ShortcutsHelpModal } from './components/ShortcutsHelpModal';
+import { DownloadProgressBar } from './components/DownloadProgressBar';
 import { DiskUsageBar } from './components/DiskUsageBar';
 import { ProjectProfileCard } from './components/ProjectProfileCard';
 import { QuickStartGuide } from './components/QuickStartGuide';
@@ -26,6 +30,9 @@ import {
   Link2,
   KeyRound,
   Terminal,
+  ClipboardList,
+  Archive,
+  HelpCircle,
 } from 'lucide-react';
 import { ToastMessage } from './types';
 
@@ -34,10 +41,14 @@ function App() {
     runtimes,
     fetchRuntimes,
     fetchPinnedVersions,
+    loadThemePreference,
+    fetchSystemInfo,
+    runDiagnostics,
     installRuntime,
     isLoading,
     errorMessage,
     setErrorMessage,
+    theme,
   } = useDevIgniteStore();
 
   const [searchQuery, setSearchQuery] = useState('');
@@ -49,6 +60,9 @@ function App() {
   const [isAliasesOpen, setIsAliasesOpen] = useState(false);
   const [isEnvVarsOpen, setIsEnvVarsOpen] = useState(false);
   const [isShellSetupOpen, setIsShellSetupOpen] = useState(false);
+  const [isActivityOpen, setIsActivityOpen] = useState(false);
+  const [isCacheOpen, setIsCacheOpen] = useState(false);
+  const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const [inputTool, setInputTool] = useState('');
@@ -64,9 +78,11 @@ function App() {
   };
 
   useEffect(() => {
+    loadThemePreference();
+    fetchSystemInfo();
     fetchRuntimes();
     fetchPinnedVersions();
-  }, [fetchRuntimes, fetchPinnedVersions]);
+  }, [loadThemePreference, fetchSystemInfo, fetchRuntimes, fetchPinnedVersions]);
 
   useKeyboardShortcuts({
     onRefresh: () => {
@@ -74,6 +90,11 @@ function App() {
       addToast('Runtimes refreshed', 'info');
     },
     onOpenSettings: () => setIsSettingsOpen(true),
+    onTriggerDoctor: () => {
+      runDiagnostics();
+      addToast('Doctor diagnostics rescanned', 'info');
+    },
+    onShowHelp: () => setIsHelpOpen(true),
   });
 
   const filteredRuntimes = useMemo(() => {
@@ -99,11 +120,16 @@ function App() {
     }
   };
 
+  const rootBg =
+    theme === 'light'
+      ? 'min-h-screen bg-slate-900 text-gray-100 p-6 md:p-10 font-sans selection:bg-blue-500 selection:text-white'
+      : 'min-h-screen bg-gray-950 text-gray-100 p-6 md:p-10 font-sans selection:bg-blue-500 selection:text-white';
+
   return (
-    <div className="min-h-screen bg-gray-950 text-gray-100 p-6 md:p-10 font-sans selection:bg-blue-500 selection:text-white">
+    <div className={rootBg}>
       <div className="max-w-6xl mx-auto space-y-8">
         {/* Header */}
-        <header className="flex items-center justify-between border-b border-gray-800 pb-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 border-b border-gray-800 pb-6">
           <div className="flex items-center space-x-3">
             <div className="p-2 bg-blue-600/20 text-blue-400 rounded-xl border border-blue-500/30">
               <Layers className="w-7 h-7" />
@@ -112,7 +138,7 @@ function App() {
               <h1 className="text-2xl font-bold tracking-tight text-white flex items-center space-x-2">
                 <span>DevIgnite</span>
                 <span className="text-xs px-2 py-0.5 bg-blue-900/50 text-blue-300 border border-blue-800 rounded-full font-mono">
-                  v0.4.0
+                  v0.5.0
                 </span>
               </h1>
               <div className="flex items-center space-x-2 mt-0.5">
@@ -125,14 +151,14 @@ function App() {
             </div>
           </div>
 
-          <div className="flex items-center space-x-2 sm:space-x-3">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={() => setIsCatalogOpen(true)}
               className="flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-gray-300 hover:text-white bg-gray-900 hover:bg-gray-800 border border-gray-800 rounded-lg transition-colors"
               title="Remote Catalog"
             >
               <Globe size={15} className="text-blue-400" />
-              <span className="hidden sm:inline">Browse Online</span>
+              <span className="hidden sm:inline">Browse</span>
             </button>
 
             <button
@@ -150,7 +176,7 @@ function App() {
               title="Binary Aliases"
             >
               <Link2 size={15} className="text-green-400" />
-              <span className="hidden sm:inline">Aliases</span>
+              <span className="hidden lg:inline">Aliases</span>
             </button>
 
             <button
@@ -159,7 +185,7 @@ function App() {
               title="Sandboxed Environment Variables"
             >
               <KeyRound size={15} className="text-cyan-400" />
-              <span className="hidden md:inline">Env Vars</span>
+              <span className="hidden lg:inline">Env Vars</span>
             </button>
 
             <button
@@ -168,16 +194,31 @@ function App() {
               title="Shell PATH Setup"
             >
               <Terminal size={15} className="text-emerald-400" />
-              <span className="hidden md:inline">Shell</span>
+              <span className="hidden lg:inline">Shell</span>
+            </button>
+
+            <button
+              onClick={() => setIsCacheOpen(true)}
+              className="p-2 text-gray-400 hover:text-amber-300 hover:bg-gray-800 rounded-lg transition-colors border border-gray-800"
+              title="Archive Cache Manager"
+            >
+              <Archive size={16} />
+            </button>
+
+            <button
+              onClick={() => setIsActivityOpen(true)}
+              className="p-2 text-gray-400 hover:text-blue-300 hover:bg-gray-800 rounded-lg transition-colors border border-gray-800"
+              title="Activity Audit Trail"
+            >
+              <ClipboardList size={16} />
             </button>
 
             <button
               onClick={() => setIsHistoryOpen(true)}
-              className="flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-gray-300 hover:text-white bg-gray-900 hover:bg-gray-800 border border-gray-800 rounded-lg transition-colors"
-              title="Audit Log"
+              className="p-2 text-gray-400 hover:text-purple-300 hover:bg-gray-800 rounded-lg transition-colors border border-gray-800"
+              title="Switch Log"
             >
-              <History size={15} className="text-purple-400" />
-              <span className="hidden sm:inline">Switch Log</span>
+              <History size={16} />
             </button>
 
             <button
@@ -189,7 +230,15 @@ function App() {
               className="p-2 text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg transition-colors border border-gray-800 disabled:opacity-50"
               title="Refresh (Ctrl+R)"
             >
-              <RefreshCw size={17} className={isLoading ? 'animate-spin' : ''} />
+              <RefreshCw size={16} className={isLoading ? 'animate-spin' : ''} />
+            </button>
+
+            <button
+              onClick={() => setIsHelpOpen(true)}
+              className="p-2 text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg transition-colors border border-gray-800"
+              title="Shortcuts & CLI Help (Shift+?)"
+            >
+              <HelpCircle size={16} />
             </button>
 
             <button
@@ -218,6 +267,9 @@ function App() {
             </button>
           </div>
         )}
+
+        {/* Live Download Progress */}
+        <DownloadProgressBar />
 
         {/* Main Workspace */}
         <main className="grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -322,6 +374,9 @@ function App() {
       <RuntimeAliasesModal isOpen={isAliasesOpen} onClose={() => setIsAliasesOpen(false)} />
       <EnvVarsModal isOpen={isEnvVarsOpen} onClose={() => setIsEnvVarsOpen(false)} />
       <ShellSetupModal isOpen={isShellSetupOpen} onClose={() => setIsShellSetupOpen(false)} />
+      <ActivityLogModal isOpen={isActivityOpen} onClose={() => setIsActivityOpen(false)} />
+      <CacheManagerModal isOpen={isCacheOpen} onClose={() => setIsCacheOpen(false)} />
+      <ShortcutsHelpModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
       <UsageHistoryModal isOpen={isHistoryOpen} onClose={() => setIsHistoryOpen(false)} />
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
     </div>
