@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal';
 import { invoke } from '@tauri-apps/api/core';
-import { Trash2, Download, Save, Wifi, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Trash2, Download, Save, Wifi, CheckCircle2, AlertCircle, Sun, Moon } from 'lucide-react';
 import { useDevIgniteStore } from '../store/useDevIgniteStore';
 import { ConnectionTestResult } from '../types';
 
@@ -11,7 +11,7 @@ interface SettingsModalProps {
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
-  const { clearCache } = useDevIgniteStore();
+  const { clearCache, theme, toggleTheme } = useDevIgniteStore();
   const [autoDoctor, setAutoDoctor] = useState(true);
   const [strictChecksum, setStrictChecksum] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -23,6 +23,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
   const [importJson, setImportJson] = useState('');
   const [importing, setImporting] = useState(false);
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
+
+  const [toolVersionsText, setToolVersionsText] = useState('');
+  const [toolVersionsMsg, setToolVersionsMsg] = useState<string | null>(null);
+
+  const handleImportToolVersions = async () => {
+    if (!toolVersionsText.trim()) return;
+    setToolVersionsMsg(null);
+    try {
+      await invoke('import_tool_versions', { content: toolVersionsText, writeRc: true });
+      setToolVersionsMsg('Imported .tool-versions and saved .devigniterc.json!');
+      setToolVersionsText('');
+    } catch (e) {
+      setToolVersionsMsg(`Import failed: ${String(e)}`);
+    }
+  };
 
   const handleImport = async () => {
     if (!importJson.trim()) return;
@@ -93,6 +108,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
     <Modal isOpen={isOpen} onClose={onClose} title="DevIgnite Preferences & Settings" maxWidth="max-w-lg">
       <div className="space-y-6">
         <div className="space-y-4">
+          <div className="flex items-center justify-between p-3 bg-gray-900/60 rounded-lg border border-gray-700">
+            <div>
+              <p className="text-sm font-medium text-white">Interface Theme</p>
+              <p className="text-xs text-gray-400">Switch between Dark and Light dashboard theme</p>
+            </div>
+            <button
+              onClick={toggleTheme}
+              className="flex items-center space-x-1.5 px-3 py-1.5 bg-gray-800 hover:bg-gray-700 text-xs font-medium text-gray-200 rounded-lg border border-gray-700 transition-colors"
+            >
+              {theme === 'dark' ? <Moon size={14} className="text-blue-400" /> : <Sun size={14} className="text-amber-400" />}
+              <span className="capitalize">{theme} Mode</span>
+            </button>
+          </div>
+
           <label className="flex items-center justify-between p-3 bg-gray-900/60 rounded-lg border border-gray-700 cursor-pointer">
             <div>
               <p className="text-sm font-medium text-white">Auto-Run Health Doctor</p>
@@ -204,6 +233,29 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
               className="ml-auto px-3 py-1 bg-gray-800 hover:bg-gray-700 text-xs font-medium text-white rounded border border-gray-700 transition-colors disabled:opacity-50"
             >
               {importing ? 'Importing...' : 'Import Runtimes'}
+            </button>
+          </div>
+        </div>
+
+        {/* .tool-versions Compatibility Section */}
+        <div className="space-y-2 pt-2 border-t border-gray-700">
+          <p className="text-xs font-medium text-gray-300">Convert asdf .tool-versions to .devigniterc.json:</p>
+          <textarea
+            value={toolVersionsText}
+            onChange={(e) => setToolVersionsText(e.target.value)}
+            placeholder={"nodejs 20.11.0\npython 3.12.1"}
+            className="w-full h-14 p-2 text-xs bg-gray-950 font-mono text-gray-200 rounded border border-gray-700 resize-none focus:outline-none focus:border-blue-500"
+          />
+          <div className="flex items-center justify-between">
+            {toolVersionsMsg && (
+              <span className="text-[11px] text-blue-300">{toolVersionsMsg}</span>
+            )}
+            <button
+              onClick={handleImportToolVersions}
+              disabled={!toolVersionsText.trim()}
+              className="ml-auto px-3 py-1 bg-gray-800 hover:bg-gray-700 text-xs font-medium text-white rounded border border-gray-700 transition-colors disabled:opacity-50"
+            >
+              Convert .tool-versions
             </button>
           </div>
         </div>
