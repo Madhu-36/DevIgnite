@@ -1,6 +1,12 @@
 import { create } from 'zustand';
 import { invoke } from '@tauri-apps/api/core';
-import { DiagnosticReport, Runtime, RuntimeIntegrityResult, RuntimePin } from '../types';
+import {
+  DiagnosticReport,
+  Runtime,
+  RuntimeIntegrityResult,
+  RuntimePin,
+  SystemInfo,
+} from '../types';
 
 export type { Runtime, DiagnosticReport };
 
@@ -8,10 +14,13 @@ interface DevIgniteState {
   runtimes: Runtime[];
   pinnedVersions: RuntimePin[];
   diagnostics: DiagnosticReport | null;
+  systemInfo: SystemInfo | null;
   isLoading: boolean;
   errorMessage: string | null;
   theme: 'dark' | 'light';
   toggleTheme: () => void;
+  loadThemePreference: () => Promise<void>;
+  fetchSystemInfo: () => Promise<void>;
   setErrorMessage: (msg: string | null) => void;
   fetchRuntimes: () => Promise<void>;
   fetchPinnedVersions: () => Promise<void>;
@@ -29,11 +38,37 @@ export const useDevIgniteStore = create<DevIgniteState>((set, get) => ({
   runtimes: [],
   pinnedVersions: [],
   diagnostics: null,
+  systemInfo: null,
   isLoading: false,
   errorMessage: null,
   theme: 'dark',
 
-  toggleTheme: () => set((state) => ({ theme: state.theme === 'dark' ? 'light' : 'dark' })),
+  toggleTheme: () => {
+    const next = get().theme === 'dark' ? 'light' : 'dark';
+    set({ theme: next });
+    invoke('set_system_config', { key: 'theme', value: next }).catch(() => {});
+  },
+
+  loadThemePreference: async () => {
+    try {
+      const saved = await invoke<string>('get_system_config', { key: 'theme' });
+      if (saved === 'light' || saved === 'dark') {
+        set({ theme: saved });
+      }
+    } catch {
+      // keep default dark theme outside Tauri runtime
+    }
+  },
+
+  fetchSystemInfo: async () => {
+    try {
+      const systemInfo = await invoke<SystemInfo>('get_system_info');
+      set({ systemInfo });
+    } catch {
+      // ignore outside Tauri runtime
+    }
+  },
+
   setErrorMessage: (msg) => set({ errorMessage: msg }),
 
   fetchRuntimes: async () => {
