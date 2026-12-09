@@ -145,4 +145,57 @@ mod tests {
         assert_eq!(snap.runtimes[0].tool_name, "node");
         assert_eq!(snap.runtimes[1].tool_name, "python");
     }
+
+    #[test]
+    fn test_snapshot_diff_detects_all_drift_states() {
+        let base_runtimes = vec![
+            mock_runtime("node", "20.11.0", true),
+            mock_runtime("python", "3.12.1", true),
+            mock_runtime("go", "1.22.0", true),
+        ];
+        let env = vec![SandboxEnvVar {
+            id: 1,
+            scope: "global".into(),
+            var_key: "DEVIGNITE_ENV".into(),
+            var_value: "ci".into(),
+            updated_at: "2026-01-01".into(),
+        }];
+        let snap = build_snapshot(&base_runtimes, &env);
+        assert_eq!(snap.env_vars.get("DEVIGNITE_ENV").unwrap(), "ci");
+
+        let current_runtimes = vec![
+            mock_runtime("node", "20.11.0", true),  // matched
+            mock_runtime("python", "3.11.8", true), // mismatch
+            mock_runtime("rust", "1.76.0", true),   // extra locally; go missing
+        ];
+
+        let diff = diff_snapshots(&snap, &current_runtimes);
+        assert!(!diff.is_in_sync);
+        assert_eq!(diff.changes.len(), 4);
+
+        let go_item = diff.changes.iter().find(|c| c.tool_name == "go").unwrap();
+        assert_eq!(go_item.status, "missing_locally");
+
+        let rust_item = diff.changes.iter().find(|c| c.tool_name == "rust").unwrap();
+        assert_eq!(rust_item.status, "extra_locally");
+
+        let node_item = diff.changes.iter().find(|c| c.tool_name == "node").unwrap();
+        assert_eq!(node_item.status, "matched");
+
+        let py_item = diff
+            .changes
+            .iter()
+            .find(|c| c.tool_name == "python")
+            .unwrap();
+        assert_eq!(py_item.status, "version_mismatch");
+    }
+
+    #[test]
+    fn test_snapshot_json_roundtrip() {
+        let runtimes = vec![mock_runtime("node", "20.11.0", true)];
+        let snap = build_snapshot(&runtimes, &[]);
+        let json = serde_json::to_string(&snap).unwrap();
+        let decoded: WorkspaceSnapshot = serde_json::from_str(&json).unwrap();
+        assert_eq!(snap, decoded);
+    }
 }
