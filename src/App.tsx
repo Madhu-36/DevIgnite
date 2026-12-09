@@ -2,7 +2,7 @@ import { useEffect, useState, useMemo } from 'react';
 import { useDevIgniteStore } from './store/useDevIgniteStore';
 import { RuntimeCard } from './components/RuntimeCard';
 import { DoctorPanel } from './components/DoctorPanel';
-import { SearchBar } from './components/SearchBar';
+import { SearchBar, RuntimeSortField } from './components/SearchBar';
 import { SettingsModal } from './components/SettingsModal';
 import { AvailableVersionsModal } from './components/AvailableVersionsModal';
 import { UsageHistoryModal } from './components/UsageHistoryModal';
@@ -12,10 +12,13 @@ import { EnvVarsModal } from './components/EnvVarsModal';
 import { ShellSetupModal } from './components/ShellSetupModal';
 import { ActivityLogModal } from './components/ActivityLogModal';
 import { CacheManagerModal } from './components/CacheManagerModal';
+import { SnapshotsModal } from './components/SnapshotsModal';
 import { ShortcutsHelpModal } from './components/ShortcutsHelpModal';
 import { DownloadProgressBar } from './components/DownloadProgressBar';
 import { DiskUsageBar } from './components/DiskUsageBar';
 import { ProjectProfileCard } from './components/ProjectProfileCard';
+import { RuntimeStatsCard } from './components/RuntimeStatsCard';
+import { StatusBar } from './components/StatusBar';
 import { QuickStartGuide } from './components/QuickStartGuide';
 import { ToastContainer } from './components/Toast';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
@@ -32,6 +35,7 @@ import {
   Terminal,
   ClipboardList,
   Archive,
+  Camera,
   HelpCircle,
 } from 'lucide-react';
 import { ToastMessage } from './types';
@@ -53,6 +57,7 @@ function App() {
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedTool, setSelectedTool] = useState('all');
+  const [sortBy, setSortBy] = useState<RuntimeSortField>('tool');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [isCatalogOpen, setIsCatalogOpen] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
@@ -62,6 +67,7 @@ function App() {
   const [isShellSetupOpen, setIsShellSetupOpen] = useState(false);
   const [isActivityOpen, setIsActivityOpen] = useState(false);
   const [isCacheOpen, setIsCacheOpen] = useState(false);
+  const [isSnapshotsOpen, setIsSnapshotsOpen] = useState(false);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -98,7 +104,7 @@ function App() {
   });
 
   const filteredRuntimes = useMemo(() => {
-    return runtimes.filter((rt) => {
+    const filtered = runtimes.filter((rt) => {
       const matchesTool =
         selectedTool === 'all' || rt.tool_name.toLowerCase() === selectedTool.toLowerCase();
       const matchesSearch =
@@ -106,7 +112,23 @@ function App() {
         rt.version.toLowerCase().includes(searchQuery.toLowerCase());
       return matchesTool && matchesSearch;
     });
-  }, [runtimes, selectedTool, searchQuery]);
+
+    return [...filtered].sort((a, b) => {
+      if (sortBy === 'active') {
+        if (a.is_active !== b.is_active) {
+          return a.is_active ? -1 : 1;
+        }
+        return a.tool_name.localeCompare(b.tool_name);
+      }
+      if (sortBy === 'version') {
+        return b.version.localeCompare(a.version, undefined, { numeric: true });
+      }
+      const toolCmp = a.tool_name.localeCompare(b.tool_name);
+      return toolCmp !== 0
+        ? toolCmp
+        : b.version.localeCompare(a.version, undefined, { numeric: true });
+    });
+  }, [runtimes, selectedTool, searchQuery, sortBy]);
 
   const handleInstall = async () => {
     if (!inputTool || !inputVersion) return;
@@ -198,6 +220,15 @@ function App() {
             </button>
 
             <button
+              onClick={() => setIsSnapshotsOpen(true)}
+              className="flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-gray-300 hover:text-white bg-gray-900 hover:bg-gray-800 border border-gray-800 rounded-lg transition-colors"
+              title="Workspace Snapshots"
+            >
+              <Camera size={15} className="text-indigo-400" />
+              <span className="hidden lg:inline">Snapshots</span>
+            </button>
+
+            <button
               onClick={() => setIsCacheOpen(true)}
               className="p-2 text-gray-400 hover:text-amber-300 hover:bg-gray-800 rounded-lg transition-colors border border-gray-800"
               title="Archive Cache Manager"
@@ -271,6 +302,9 @@ function App() {
         {/* Live Download Progress */}
         <DownloadProgressBar />
 
+        {/* Runtime Inventory Summary */}
+        <RuntimeStatsCard />
+
         {/* Main Workspace */}
         <main className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Left Column: Runtimes, Project Profiles & Installer */}
@@ -332,6 +366,8 @@ function App() {
               onSearchChange={setSearchQuery}
               selectedTool={selectedTool}
               onToolSelect={setSelectedTool}
+              sortBy={sortBy}
+              onSortChange={setSortBy}
             />
 
             {/* Runtime Cards List */}
@@ -362,6 +398,8 @@ function App() {
             <DiskUsageBar />
           </div>
         </main>
+
+        <StatusBar onOpenHelp={() => setIsHelpOpen(true)} />
       </div>
 
       <SettingsModal isOpen={isSettingsOpen} onClose={() => setIsSettingsOpen(false)} />
@@ -376,6 +414,7 @@ function App() {
       <ShellSetupModal isOpen={isShellSetupOpen} onClose={() => setIsShellSetupOpen(false)} />
       <ActivityLogModal isOpen={isActivityOpen} onClose={() => setIsActivityOpen(false)} />
       <CacheManagerModal isOpen={isCacheOpen} onClose={() => setIsCacheOpen(false)} />
+      <SnapshotsModal isOpen={isSnapshotsOpen} onClose={() => setIsSnapshotsOpen(false)} />
       <ShortcutsHelpModal isOpen={isHelpOpen} onClose={() => setIsHelpOpen(false)} />
       <UsageHistoryModal isOpen={isHistoryOpen} onClose={() => setIsHistoryOpen(false)} />
       <ToastContainer toasts={toasts} onDismiss={removeToast} />
