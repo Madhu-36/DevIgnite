@@ -124,6 +124,36 @@ export const DoctorPanel: React.FC = () => {
         </div>
       )}
 
+      {/* Health Score Meter */}
+      <div className="mb-4 bg-gray-900/60 p-3 rounded-lg border border-gray-700 space-y-2">
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-gray-400 font-medium">Sandbox Health Score</span>
+          <span
+            className={`font-mono font-bold ${
+              (diagnostics.health_score ?? 100) >= 85
+                ? 'text-green-400'
+                : (diagnostics.health_score ?? 100) >= 60
+                ? 'text-yellow-400'
+                : 'text-red-400'
+            }`}
+          >
+            {diagnostics.health_score ?? 100}/100
+          </span>
+        </div>
+        <div className="w-full h-2 bg-gray-950 rounded-full overflow-hidden">
+          <div
+            className={`h-full transition-all duration-300 ${
+              (diagnostics.health_score ?? 100) >= 85
+                ? 'bg-green-500'
+                : (diagnostics.health_score ?? 100) >= 60
+                ? 'bg-yellow-500'
+                : 'bg-red-500'
+            }`}
+            style={{ width: `${Math.min(100, Math.max(0, diagnostics.health_score ?? 100))}%` }}
+          />
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
         <div className="bg-gray-900/60 p-3 rounded-lg border border-gray-700 flex items-center justify-between">
           <div>
