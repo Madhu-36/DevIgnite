@@ -11,7 +11,30 @@ pub struct DiagnosticReport {
     pub error_details: Vec<String>,
     pub auto_fix_available: bool,
     pub windows_developer_mode: bool,
+    pub health_score: u8,
     pub is_healthy: bool,
+}
+
+pub fn calculate_health_score(
+    symlink_healthy: bool,
+    devignite_in_path: bool,
+    permissions_ok: bool,
+    collision_count: usize,
+    empty_dirs_count: usize,
+) -> u8 {
+    let mut score: u8 = 100;
+    if !symlink_healthy {
+        score = score.saturating_sub(30);
+    }
+    if !devignite_in_path {
+        score = score.saturating_sub(25);
+    }
+    if !permissions_ok {
+        score = score.saturating_sub(30);
+    }
+    score = score.saturating_sub((collision_count.min(3) * 5) as u8);
+    score = score.saturating_sub((empty_dirs_count.min(3) * 5) as u8);
+    score
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -160,15 +183,29 @@ pub fn run_diagnostics(bin_dir: &PathBuf) -> Result<DiagnosticReport> {
         ));
     }
 
-    if let Some(runtimes_dir) = bin_dir.parent().map(|p| p.join("runtimes")) {
+    let empty_dirs_count = if let Some(runtimes_dir) = bin_dir.parent().map(|p| p.join("runtimes"))
+    {
         let empty_dirs = detect_empty_runtime_dirs(&runtimes_dir);
+        let count = empty_dirs.len();
         if !empty_dirs.is_empty() {
             error_details.push(format!(
                 "Empty runtime directories detected: {:?}",
                 empty_dirs
             ));
         }
-    }
+        count
+    } else {
+        0
+    };
+
+    let symlink_healthy = broken_symlinks.is_empty();
+    let health_score = calculate_health_score(
+        symlink_healthy,
+        devignite_in_path,
+        permissions_ok,
+        path_collisions.len(),
+        empty_dirs_count,
+    );
 
     #[cfg(windows)]
     let windows_developer_mode = {
@@ -186,13 +223,14 @@ pub fn run_diagnostics(bin_dir: &PathBuf) -> Result<DiagnosticReport> {
     let symlink_target = resolve_first_symlink_target(bin_dir);
 
     Ok(DiagnosticReport {
-        symlink_healthy: broken_symlinks.is_empty(),
+        symlink_healthy,
         symlink_target,
         devignite_in_path,
         permissions_ok,
         error_details,
         auto_fix_available: !broken_symlinks.is_empty(),
         windows_developer_mode,
+        health_score,
         is_healthy,
     })
 }
@@ -310,5 +348,13 @@ mod tests {
         assert!(empty[0].contains("20.11.0"));
 
         let _ = std::fs::remove_dir_all(&temp);
+    }
+
+    #[test]
+    fn test_calculate_health_score() {
+        assert_eq!(calculate_health_score(true, true, true, 0, 0), 100);
+        assert_eq!(calculate_health_score(false, true, true, 0, 0), 70);
+        assert_eq!(calculate_health_score(false, false, false, 3, 3), 0);
+        assert_eq!(calculate_health_score(true, false, true, 1, 0), 70);
     }
 }
