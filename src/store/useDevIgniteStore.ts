@@ -5,6 +5,8 @@ import {
   Runtime,
   RuntimeIntegrityResult,
   RuntimePin,
+  RuntimeVersionProbe,
+  SavedSnapshotSummary,
   SystemInfo,
 } from '../types';
 
@@ -13,6 +15,7 @@ export type { Runtime, DiagnosticReport };
 interface DevIgniteState {
   runtimes: Runtime[];
   pinnedVersions: RuntimePin[];
+  snapshots: SavedSnapshotSummary[];
   diagnostics: DiagnosticReport | null;
   systemInfo: SystemInfo | null;
   isLoading: boolean;
@@ -24,12 +27,14 @@ interface DevIgniteState {
   setErrorMessage: (msg: string | null) => void;
   fetchRuntimes: () => Promise<void>;
   fetchPinnedVersions: () => Promise<void>;
+  fetchSnapshots: () => Promise<void>;
   installRuntime: (name: string, version: string) => Promise<void>;
   switchVersion: (name: string, version: string) => Promise<void>;
   uninstallRuntime: (name: string, version: string) => Promise<void>;
   pinRuntime: (name: string, version: string) => Promise<void>;
   unpinRuntime: (name: string) => Promise<void>;
   verifyRuntimeIntegrity: (name: string, version: string) => Promise<RuntimeIntegrityResult>;
+  probeVersion: (name: string, version?: string | null) => Promise<RuntimeVersionProbe>;
   runDiagnostics: () => Promise<void>;
   clearCache: () => Promise<void>;
 }
@@ -37,6 +42,7 @@ interface DevIgniteState {
 export const useDevIgniteStore = create<DevIgniteState>((set, get) => ({
   runtimes: [],
   pinnedVersions: [],
+  snapshots: [],
   diagnostics: null,
   systemInfo: null,
   isLoading: false,
@@ -90,6 +96,15 @@ export const useDevIgniteStore = create<DevIgniteState>((set, get) => ({
       set({ pinnedVersions });
     } catch (error) {
       console.error('Failed to fetch pinned versions', error);
+    }
+  },
+
+  fetchSnapshots: async () => {
+    try {
+      const snapshots = await invoke<SavedSnapshotSummary[]>('list_workspace_snapshots_cmd');
+      set({ snapshots });
+    } catch (error) {
+      console.error('Failed to fetch workspace snapshots', error);
     }
   },
 
@@ -159,6 +174,18 @@ export const useDevIgniteStore = create<DevIgniteState>((set, get) => ({
   verifyRuntimeIntegrity: async (name, version) => {
     try {
       return await invoke<RuntimeIntegrityResult>('verify_runtime_integrity', { name, version });
+    } catch (error) {
+      set({ errorMessage: String(error) });
+      throw error;
+    }
+  },
+
+  probeVersion: async (name, version = null) => {
+    try {
+      return await invoke<RuntimeVersionProbe>('probe_runtime_version', {
+        name,
+        version,
+      });
     } catch (error) {
       set({ errorMessage: String(error) });
       throw error;
