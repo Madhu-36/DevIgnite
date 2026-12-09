@@ -153,3 +153,37 @@ export interface SystemInfo {
   devignite_root: string;
   bin_dir: string;
 }
+
+export interface RuntimeLockEntry {
+  tool_name: string;
+  version: string;
+  sha256_checksum: string;
+  is_active: boolean;
+}
+
+export interface WorkspaceSnapshot {
+  schema_version: number;
+  os: string;
+  arch: string;
+  runtimes: RuntimeLockEntry[];
+  env_vars: Record<string, string>;
+}
+
+export interface SavedSnapshotSummary {
+  id: number;
+  name: string;
+  runtime_count: number;
+  created_at: string;
+}
+
+export interface SnapshotDiffItem {
+  tool_name: string;
+  snapshot_version: string | null;
+  current_version: string | null;
+  status: string;
+}
+
+export interface SnapshotDiff {
+  is_in_sync: boolean;
+  changes: SnapshotDiffItem[];
+}
