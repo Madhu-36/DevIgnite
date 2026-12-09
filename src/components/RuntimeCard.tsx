@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import {
   Play,
   Trash2,
@@ -8,8 +9,9 @@ import {
   Folder,
   Pin,
   ShieldCheck,
+  Terminal,
 } from 'lucide-react';
-import { Runtime, RuntimeIntegrityResult } from '../types';
+import { Runtime, RuntimeIntegrityResult, RuntimeVersionProbe } from '../types';
 import { useDevIgniteStore } from '../store/useDevIgniteStore';
 import { ConfirmDialog } from './ConfirmDialog';
 
@@ -38,6 +40,8 @@ export const RuntimeCard: React.FC<Props> = ({ runtime }) => {
   const [showConfirm, setShowConfirm] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [integrity, setIntegrity] = useState<RuntimeIntegrityResult | null>(null);
+  const [probing, setProbing] = useState(false);
+  const [probeResult, setProbeResult] = useState<RuntimeVersionProbe | null>(null);
 
   const badgeColor =
     TOOL_COLORS[runtime.tool_name.toLowerCase()] ||
@@ -66,6 +70,26 @@ export const RuntimeCard: React.FC<Props> = ({ runtime }) => {
       setIntegrity(null);
     } finally {
       setVerifying(false);
+    }
+  };
+
+  const handleProbe = async () => {
+    setProbing(true);
+    try {
+      const res = await invoke<RuntimeVersionProbe>('probe_runtime_version', {
+        name: runtime.tool_name,
+        version: runtime.version,
+      });
+      setProbeResult(res);
+    } catch (e) {
+      setProbeResult({
+        tool_name: runtime.tool_name,
+        version_output: String(e),
+        executable_path: '',
+        success: false,
+      });
+    } finally {
+      setProbing(false);
     }
   };
 
@@ -123,6 +147,15 @@ export const RuntimeCard: React.FC<Props> = ({ runtime }) => {
 
           <div className="flex items-center space-x-1.5">
             <button
+              onClick={handleProbe}
+              disabled={probing || isLoading}
+              className="p-2 hover:bg-gray-700 rounded-lg transition-colors text-cyan-400 hover:text-cyan-300 disabled:opacity-50"
+              title="Probe executable binary version"
+            >
+              <Terminal className={`w-4 h-4 ${probing ? 'animate-pulse' : ''}`} />
+            </button>
+
+            <button
               onClick={handleVerify}
               disabled={verifying || isLoading}
               className="p-2 hover:bg-gray-700 rounded-lg transition-colors text-emerald-400 hover:text-emerald-300 disabled:opacity-50"
@@ -173,6 +206,18 @@ export const RuntimeCard: React.FC<Props> = ({ runtime }) => {
             }`}
           >
             {integrity.message}
+          </div>
+        )}
+
+        {probeResult && (
+          <div
+            className={`text-[11px] px-3 py-1.5 rounded-lg border font-mono ${
+              probeResult.success
+                ? 'bg-cyan-950/40 border-cyan-800/60 text-cyan-200'
+                : 'bg-red-950/40 border-red-800/60 text-red-300'
+            }`}
+          >
+            $ {probeResult.tool_name} --version → {probeResult.version_output || 'no output'}
           </div>
         )}
       </div>
