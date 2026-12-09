@@ -787,8 +787,7 @@ pub fn list_cache_entries() -> Result<Vec<CacheEntry>> {
     Ok(entries)
 }
 
-#[tauri::command]
-pub fn delete_cache_entry(filename: String) -> Result<()> {
+fn resolve_safe_cache_path(filename: &str) -> Result<std::path::PathBuf> {
     if filename.contains('/')
         || filename.contains('\\')
         || filename.contains("..")
@@ -798,9 +797,14 @@ pub fn delete_cache_entry(filename: String) -> Result<()> {
             "Invalid cache filename".into(),
         ));
     }
-    let cache_file = crate::cli::get_devignite_root()
+    Ok(crate::cli::get_devignite_root()
         .join("cache")
-        .join(&filename);
+        .join(filename))
+}
+
+#[tauri::command]
+pub fn delete_cache_entry(filename: String) -> Result<()> {
+    let cache_file = resolve_safe_cache_path(&filename)?;
     if cache_file.exists() && cache_file.is_file() {
         std::fs::remove_file(&cache_file)?;
     }
@@ -1019,6 +1023,73 @@ pub fn probe_runtime_version(
         executable_path: exe_path.to_string_lossy().into_owned(),
         success: output.status.success(),
     })
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct CacheHashResult {
+    pub filename: String,
+    pub sha256: String,
+    pub preview_entries: Vec<String>,
+}
+
+#[tauri::command]
+pub fn verify_cache_entry_sha256(filename: String) -> Result<CacheHashResult> {
+    let cache_file = resolve_safe_cache_path(&filename)?;
+    if !cache_file.exists() {
+        return Err(crate::error::AppError::Installation(format!(
+            "Cached archive not found: {}",
+            filename
+        )));
+    }
+    let sha256 = crate::installer::sha256_file_digest(&cache_file)?;
+    let preview_entries =
+        crate::installer::list_archive_entries_preview(&cache_file, 5).unwrap_or_default();
+    Ok(CacheHashResult {
+        filename,
+        sha256,
+        preview_entries,
+    })
+}
+
+#[tauri::command]
+pub fn install_from_cached_archive(
+    filename: String,
+    tool_name: String,
+    version: String,
+    state: State<'_, DbState>,
+) -> Result<()> {
+    let cache_file = resolve_safe_cache_path(&filename)?;
+    if !cache_file.exists() {
+        return Err(crate::error::AppError::Installation(format!(
+            "Cached archive not found: {}",
+            filename
+        )));
+    }
+    let norm_tool = tool_name.trim().to_lowercase();
+    let norm_version = version.trim().trim_start_matches('v').to_string();
+    let runtime_dir = crate::cli::get_devignite_root()
+        .join("runtimes")
+        .join(&norm_tool)
+        .join(&norm_version);
+
+    let sha256 = crate::installer::sha256_file_digest(&cache_file)?;
+    crate::installer::unpack_archive(&cache_file, &runtime_dir)?;
+
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+    conn.execute(
+        "INSERT INTO installed_runtimes (tool_name, version, path, sha256_checksum, is_active) VALUES (?1, ?2, ?3, ?4, ?5)",
+        rusqlite::params![norm_tool, norm_version, runtime_dir.to_string_lossy().to_string(), sha256, false],
+    )?;
+    let _ = crate::db::record_activity(
+        &conn,
+        "INSTALL",
+        &format!("{}@{}", norm_tool, norm_version),
+        &format!("Installed offline from cache ({})", filename),
+    );
+    Ok(())
 }
 
 #[cfg(test)]
