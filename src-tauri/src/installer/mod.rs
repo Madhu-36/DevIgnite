@@ -242,6 +242,46 @@ pub fn sha256_file_digest(path: &std::path::Path) -> Result<String> {
     Ok(format!("{:x}", hasher.finalize()))
 }
 
+pub fn list_archive_entries_preview(
+    archive_path: &std::path::Path,
+    limit: usize,
+) -> Result<Vec<String>> {
+    let ext = archive_path
+        .extension()
+        .unwrap_or_default()
+        .to_string_lossy();
+    let file = std::fs::File::open(archive_path)?;
+    let mut entries = Vec::new();
+
+    if ext.eq_ignore_ascii_case("zip") {
+        let mut archive =
+            zip::ZipArchive::new(file).map_err(|e| AppError::Installation(e.to_string()))?;
+        for i in 0..archive.len().min(limit) {
+            let entry = archive
+                .by_index(i)
+                .map_err(|e| AppError::Installation(e.to_string()))?;
+            entries.push(entry.name().to_string());
+        }
+    } else if ext.eq_ignore_ascii_case("gz") || ext.eq_ignore_ascii_case("tgz") {
+        use flate2::read::GzDecoder;
+        use tar::Archive;
+        let tar = GzDecoder::new(file);
+        let mut archive = Archive::new(tar);
+        for item in archive
+            .entries()
+            .map_err(|e| AppError::Installation(e.to_string()))?
+            .take(limit)
+        {
+            let entry = item.map_err(|e| AppError::Installation(e.to_string()))?;
+            if let Ok(path) = entry.path() {
+                entries.push(path.to_string_lossy().into_owned());
+            }
+        }
+    }
+
+    Ok(entries)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -295,5 +335,39 @@ mod tests {
             "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
         );
         let _ = std::fs::remove_file(&temp);
+    }
+
+    #[test]
+    fn test_zip_slip_prevention_and_preview() {
+        use std::io::Write;
+
+        let base = std::env::temp_dir().join("devignite_zip_slip_test");
+        let _ = std::fs::remove_dir_all(&base);
+        let extract_dir = base.join("nested").join("extract");
+        std::fs::create_dir_all(&base).unwrap();
+        let zip_path = base.join("bundle.zip");
+
+        {
+            let file = std::fs::File::create(&zip_path).unwrap();
+            let mut writer = zip::ZipWriter::new(file);
+            let options = zip::write::FileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored);
+
+            writer.start_file("bin/tool.exe", options).unwrap();
+            writer.write_all(b"safe").unwrap();
+
+            writer.start_file("../../evil.txt", options).unwrap();
+            writer.write_all(b"blocked").unwrap();
+            writer.finish().unwrap();
+        }
+
+        let preview = list_archive_entries_preview(&zip_path, 10).unwrap();
+        assert_eq!(preview.len(), 2);
+
+        unpack_archive(&zip_path, &extract_dir).unwrap();
+        assert!(extract_dir.join("bin").join("tool.exe").exists());
+        assert!(!base.join("evil.txt").exists());
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
