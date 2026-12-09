@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [0.6.0] - 2026-12-09
+
+### Added
+- Reproducible **Workspace Snapshots & Drift Detection** (`src-tauri/src/snapshot/mod.rs`), SQLite schema migration v5 (`workspace_snapshots`), snapshot IPC commands (`save_workspace_snapshot_cmd`, `list_workspace_snapshots_cmd`, `load_workspace_snapshot_cmd`, `diff_workspace_snapshot_cmd`, `delete_workspace_snapshot_cmd`), headless CLI `devignite snapshot <name>`, and `SnapshotsModal`.
+- **Sandbox Health Score (`0–100`)** calculation in DevIgnite Doctor (`calculate_health_score`) with score visualization bar in `DoctorPanel`.
+- **Live Binary Version Probe** (`probe_runtime_version`, `discover_tool_executable`) running allowlisted executable checks without shell invocation, exposed directly in `RuntimeCard`.
+- **Offline Cache Verification & Installation** (`sha256_file_digest`, `list_archive_entries_preview`, `verify_cache_entry_sha256`, `install_from_cached_archive`) with path-traversal checks and controls in `CacheManagerModal`.
+- **`.env` Export & Catalog Filtering** (`export_env_dotenv`, CLI `devignite export-env [scope]`, `search_catalog`, `AvailableVersionsModal` search + LTS toggle, and `EnvVarsModal` filter/export controls).
+- **Dashboard & UI Enhancements**: `RuntimeStatsCard`, `StatusBar`, `ErrorBoundary`, `StatusBadge`, `useClipboard` hook, action filter pills + JSON export in `ActivityLogModal`, runtime sorting in `SearchBar`, and ARIA dialog attributes on `Modal`.
+- Added `cargo fmt --check` to `scripts/verify-all.ps1` and `scripts/verify-all.sh`, plus [docs/WORKSPACE_SNAPSHOTS.md](docs/WORKSPACE_SNAPSHOTS.md) and [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md).
+
+---
+
 ## [0.5.0] - 2026-12-05
 
 ### Added

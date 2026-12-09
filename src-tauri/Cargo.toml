@@ -1,6 +1,6 @@
 [package]
 name = "devignite"
-version = "0.1.0"
+version = "0.6.0"
 description = "High-performance, cross-platform developer environment manager"
 authors = ["you"]
 edition = "2021"

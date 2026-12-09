@@ -160,7 +160,7 @@ function App() {
               <h1 className="text-2xl font-bold tracking-tight text-white flex items-center space-x-2">
                 <span>DevIgnite</span>
                 <span className="text-xs px-2 py-0.5 bg-blue-900/50 text-blue-300 border border-blue-800 rounded-full font-mono">
-                  v0.5.0
+                  v0.6.0
                 </span>
               </h1>
               <div className="flex items-center space-x-2 mt-0.5">
