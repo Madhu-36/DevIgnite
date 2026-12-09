@@ -224,6 +224,24 @@ pub fn unpack_archive(archive_path: &PathBuf, dest_dir: &PathBuf) -> Result<()> 
     Ok(())
 }
 
+pub fn sha256_file_digest(path: &std::path::Path) -> Result<String> {
+    use std::io::Read;
+
+    let mut file = std::fs::File::open(path)?;
+    let mut hasher = Sha256::new();
+    let mut buf = [0u8; 65536];
+
+    loop {
+        let read = file.read(&mut buf)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buf[..read]);
+    }
+
+    Ok(format!("{:x}", hasher.finalize()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -265,5 +283,17 @@ mod tests {
     fn test_get_known_checksum_lookup() {
         assert!(get_known_checksum("node", "20.11.0", "windows", "x64").is_some());
         assert!(get_known_checksum("node", "99.99.99", "windows", "x64").is_none());
+    }
+
+    #[test]
+    fn test_sha256_file_digest_matches_known_vector() {
+        let temp = std::env::temp_dir().join("devignite_sha256_test.bin");
+        std::fs::write(&temp, b"hello").unwrap();
+        let digest = sha256_file_digest(&temp).unwrap();
+        assert_eq!(
+            digest,
+            "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824"
+        );
+        let _ = std::fs::remove_file(&temp);
     }
 }
