@@ -18,6 +18,7 @@ export interface DiagnosticReport {
   error_details: string[];
   auto_fix_available: boolean;
   windows_developer_mode: boolean;
+  health_score: number;
   is_healthy: boolean;
 }
 
@@ -186,4 +187,11 @@ export interface SnapshotDiffItem {
 export interface SnapshotDiff {
   is_in_sync: boolean;
   changes: SnapshotDiffItem[];
+}
+
+export interface RuntimeVersionProbe {
+  tool_name: string;
+  version_output: string;
+  executable_path: string;
+  success: boolean;
 }
