@@ -244,6 +244,61 @@ pub fn patch_shell_profile(profile_path: &Path, bin_dir: &Path) -> Result<bool> 
     Ok(true)
 }
 
+pub fn discover_tool_executable(runtime_dir: &Path, tool: &str) -> Option<PathBuf> {
+    let exe_name = match (tool.to_lowercase().as_str(), cfg!(windows)) {
+        ("rust", true) => "rustc.exe",
+        ("rust", false) => "rustc",
+        (t, true) => return find_binary_named(runtime_dir, &format!("{}.exe", t), 3),
+        (t, false) => return find_binary_named(runtime_dir, t, 3),
+    };
+    find_binary_named(runtime_dir, exe_name, 3)
+}
+
+fn find_binary_named(dir: &Path, target_name: &str, max_depth: usize) -> Option<PathBuf> {
+    if !dir.exists() {
+        return None;
+    }
+
+    let direct = dir.join(target_name);
+    if direct.is_file() {
+        return Some(direct);
+    }
+
+    let bin_sub = dir.join("bin").join(target_name);
+    if bin_sub.is_file() {
+        return Some(bin_sub);
+    }
+
+    if max_depth == 0 {
+        return None;
+    }
+
+    if let Ok(entries) = std::fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if !path.is_dir() {
+                continue;
+            }
+            if let Some(found) = find_binary_named(&path, target_name, max_depth - 1) {
+                return Some(found);
+            }
+        }
+    }
+
+    None
+}
+
+pub fn generate_shim_script(target_exe: &Path, windows_mode: bool) -> String {
+    if windows_mode {
+        format!("@echo off\r\n\"{}\" %*\r\n", target_exe.display())
+    } else {
+        format!(
+            "#!/usr/bin/env sh\nexec \"{}\" \"$@\"\n",
+            target_exe.display()
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -313,5 +368,30 @@ mod tests {
         let content = std::fs::read_to_string(&temp_file).unwrap();
         assert_eq!(content.matches(".devignite/bin").count(), 1);
         let _ = std::fs::remove_file(&temp_file);
+    }
+
+    #[test]
+    fn test_discover_tool_executable_and_shim_script() {
+        let temp = std::env::temp_dir().join("devignite_discover_bin_test");
+        let _ = std::fs::remove_dir_all(&temp);
+        let nested_bin = temp.join("node-v20.11.0").join("bin");
+        std::fs::create_dir_all(&nested_bin).unwrap();
+
+        let bin_name = if cfg!(windows) { "node.exe" } else { "node" };
+        let target_bin = nested_bin.join(bin_name);
+        std::fs::write(&target_bin, b"binary").unwrap();
+
+        let found = discover_tool_executable(&temp, "node");
+        assert_eq!(found.as_deref(), Some(target_bin.as_path()));
+
+        let win_shim = generate_shim_script(&target_bin, true);
+        assert!(win_shim.contains("@echo off"));
+        assert!(win_shim.contains("%*"));
+
+        let posix_shim = generate_shim_script(&target_bin, false);
+        assert!(posix_shim.contains("#!/usr/bin/env sh"));
+        assert!(posix_shim.contains("exec"));
+
+        let _ = std::fs::remove_dir_all(&temp);
     }
 }
