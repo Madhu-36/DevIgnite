@@ -5,12 +5,7 @@ use crate::installer::resolver::{get_catalog_for_tool, resolve_download_url, Rem
 use crate::installer::semver::resolve_archive_filename;
 use tauri::{Emitter, State};
 
-#[tauri::command]
-pub fn get_installed_runtimes(state: State<'_, DbState>) -> Result<Vec<Runtime>> {
-    let conn = state
-        .conn
-        .lock()
-        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+pub(crate) fn query_installed_runtimes(conn: &rusqlite::Connection) -> Result<Vec<Runtime>> {
     let mut stmt = conn.prepare("SELECT id, tool_name, version, path, sha256_checksum, is_active, installed_at FROM installed_runtimes")?;
 
     let iter = stmt.query_map([], |row| {
@@ -25,12 +20,16 @@ pub fn get_installed_runtimes(state: State<'_, DbState>) -> Result<Vec<Runtime>>
         })
     })?;
 
-    let mut runtimes = Vec::new();
-    for runtime in iter.flatten() {
-        runtimes.push(runtime);
-    }
+    Ok(iter.flatten().collect())
+}
 
-    Ok(runtimes)
+#[tauri::command]
+pub fn get_installed_runtimes(state: State<'_, DbState>) -> Result<Vec<Runtime>> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+    query_installed_runtimes(&conn)
 }
 
 async fn install_runtime_core(
@@ -864,6 +863,89 @@ pub fn get_system_info() -> Result<SystemInfo> {
         devignite_root: root.to_string_lossy().into_owned(),
         bin_dir: bin_dir.to_string_lossy().into_owned(),
     })
+}
+
+#[tauri::command]
+pub fn save_workspace_snapshot_cmd(
+    name: String,
+    state: State<'_, DbState>,
+) -> Result<crate::snapshot::WorkspaceSnapshot> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err(crate::error::AppError::Installation(
+            "Snapshot name cannot be empty".into(),
+        ));
+    }
+
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+    let runtimes = query_installed_runtimes(&conn)?;
+    let env_vars = crate::db::list_env_vars(&conn, Some("global"))?;
+    let snapshot = crate::snapshot::build_snapshot(&runtimes, &env_vars);
+    let json = serde_json::to_string_pretty(&snapshot)
+        .map_err(|e| crate::error::AppError::Unknown(e.into()))?;
+    crate::db::save_workspace_snapshot(&conn, trimmed, &json, snapshot.runtimes.len() as i64)?;
+    let _ = crate::db::record_activity(
+        &conn,
+        "SNAPSHOT",
+        trimmed,
+        &format!("Captured {} active runtimes", snapshot.runtimes.len()),
+    );
+
+    Ok(snapshot)
+}
+
+#[tauri::command]
+pub fn list_workspace_snapshots_cmd(
+    state: State<'_, DbState>,
+) -> Result<Vec<crate::db::SavedSnapshotSummary>> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+    crate::db::list_workspace_snapshots(&conn)
+}
+
+#[tauri::command]
+pub fn load_workspace_snapshot_cmd(
+    name: String,
+    state: State<'_, DbState>,
+) -> Result<crate::snapshot::WorkspaceSnapshot> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+    let json = crate::db::load_workspace_snapshot(&conn, name.trim())?;
+    serde_json::from_str(&json).map_err(|e| crate::error::AppError::Unknown(e.into()))
+}
+
+#[tauri::command]
+pub fn diff_workspace_snapshot_cmd(
+    name: String,
+    state: State<'_, DbState>,
+) -> Result<crate::snapshot::SnapshotDiff> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+    let json = crate::db::load_workspace_snapshot(&conn, name.trim())?;
+    let snapshot: crate::snapshot::WorkspaceSnapshot =
+        serde_json::from_str(&json).map_err(|e| crate::error::AppError::Unknown(e.into()))?;
+    let runtimes = query_installed_runtimes(&conn)?;
+    Ok(crate::snapshot::diff_snapshots(&snapshot, &runtimes))
+}
+
+#[tauri::command]
+pub fn delete_workspace_snapshot_cmd(name: String, state: State<'_, DbState>) -> Result<()> {
+    let conn = state
+        .conn
+        .lock()
+        .map_err(|e| crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e)))?;
+    crate::db::delete_workspace_snapshot(&conn, name.trim())?;
+    let _ = crate::db::record_activity(&conn, "SNAPSHOT_DELETE", name.trim(), "Deleted snapshot");
+    Ok(())
 }
 
 #[cfg(test)]
