@@ -58,6 +58,14 @@ pub struct ActivityLogEntry {
     pub created_at: String,
 }
 
+#[derive(Debug, serde::Serialize, serde::Deserialize, Clone)]
+pub struct SavedSnapshotSummary {
+    pub id: i64,
+    pub name: String,
+    pub runtime_count: i64,
+    pub created_at: String,
+}
+
 pub fn calculate_dir_size(path: &std::path::Path) -> u64 {
     let mut total = 0;
     if let Ok(entries) = std::fs::read_dir(path) {
@@ -191,6 +199,70 @@ pub fn run_migrations(conn: &Connection) -> Result<()> {
         [],
     )?;
 
+    // Migration v5: workspace_snapshots
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS workspace_snapshots (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL UNIQUE,
+            snapshot_json TEXT NOT NULL,
+            runtime_count INTEGER NOT NULL DEFAULT 0,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )",
+        [],
+    )?;
+
+    conn.execute(
+        "INSERT OR IGNORE INTO schema_migrations (version) VALUES (5)",
+        [],
+    )?;
+
+    Ok(())
+}
+
+pub fn save_workspace_snapshot(
+    conn: &Connection,
+    name: &str,
+    snapshot_json: &str,
+    runtime_count: i64,
+) -> Result<()> {
+    conn.execute(
+        "INSERT INTO workspace_snapshots (name, snapshot_json, runtime_count, created_at)
+         VALUES (?1, ?2, ?3, CURRENT_TIMESTAMP)
+         ON CONFLICT(name) DO UPDATE SET
+         snapshot_json = excluded.snapshot_json,
+         runtime_count = excluded.runtime_count,
+         created_at = CURRENT_TIMESTAMP",
+        rusqlite::params![name, snapshot_json, runtime_count],
+    )?;
+    Ok(())
+}
+
+pub fn list_workspace_snapshots(conn: &Connection) -> Result<Vec<SavedSnapshotSummary>> {
+    let mut stmt = conn.prepare(
+        "SELECT id, name, runtime_count, created_at FROM workspace_snapshots ORDER BY id DESC",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok(SavedSnapshotSummary {
+            id: row.get(0)?,
+            name: row.get(1)?,
+            runtime_count: row.get(2)?,
+            created_at: row.get(3)?,
+        })
+    })?;
+    Ok(rows.flatten().collect())
+}
+
+pub fn load_workspace_snapshot(conn: &Connection, name: &str) -> Result<String> {
+    let mut stmt = conn.prepare("SELECT snapshot_json FROM workspace_snapshots WHERE name = ?1")?;
+    let json: String = stmt.query_row(rusqlite::params![name], |row| row.get(0))?;
+    Ok(json)
+}
+
+pub fn delete_workspace_snapshot(conn: &Connection, name: &str) -> Result<()> {
+    conn.execute(
+        "DELETE FROM workspace_snapshots WHERE name = ?1",
+        rusqlite::params![name],
+    )?;
     Ok(())
 }
 
@@ -347,7 +419,25 @@ mod tests {
                 row.get(0)
             })
             .unwrap();
-        assert_eq!(count, 4);
+        assert_eq!(count, 5);
+    }
+
+    #[test]
+    fn test_workspace_snapshots_crud() {
+        let conn = Connection::open_in_memory().unwrap();
+        run_migrations(&conn).unwrap();
+
+        save_workspace_snapshot(&conn, "baseline", "{\"schema_version\":1}", 2).unwrap();
+        let list = list_workspace_snapshots(&conn).unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].name, "baseline");
+        assert_eq!(list[0].runtime_count, 2);
+
+        let loaded = load_workspace_snapshot(&conn, "baseline").unwrap();
+        assert!(loaded.contains("schema_version"));
+
+        delete_workspace_snapshot(&conn, "baseline").unwrap();
+        assert!(list_workspace_snapshots(&conn).unwrap().is_empty());
     }
 
     #[test]
