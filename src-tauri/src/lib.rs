@@ -70,7 +70,8 @@ pub fn run() {
             commands::delete_workspace_snapshot_cmd,
             commands::probe_runtime_version,
             commands::verify_cache_entry_sha256,
-            commands::install_from_cached_archive
+            commands::install_from_cached_archive,
+            commands::export_env_dotenv
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
