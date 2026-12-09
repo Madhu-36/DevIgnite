@@ -230,6 +230,24 @@ pub fn resolve_download_url(tool: &str, version: &str, os: &str, arch: &str) -> 
     }
 }
 
+pub fn search_catalog(tool: Option<&str>, query: &str, lts_only: bool) -> Vec<RemoteVersion> {
+    let base = get_catalog_for_tool(tool.unwrap_or("all"));
+    let q = query.trim().to_lowercase();
+
+    base.into_iter()
+        .filter(|entry| !lts_only || entry.lts.is_some())
+        .filter(|entry| {
+            q.is_empty()
+                || entry.version.to_lowercase().contains(&q)
+                || entry.tool_name.to_lowercase().contains(&q)
+                || entry
+                    .lts
+                    .as_deref()
+                    .is_some_and(|l| l.to_lowercase().contains(&q))
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,5 +273,15 @@ mod tests {
         );
 
         assert!(resolve_download_url("ruby", "3.3.0", "linux", "x86_64").is_err());
+    }
+
+    #[test]
+    fn test_search_catalog_filters_lts_and_query() {
+        let all_lts = search_catalog(Some("node"), "", true);
+        assert!(all_lts.iter().all(|v| v.lts.is_some()));
+        assert!(!all_lts.iter().any(|v| v.version == "21.6.2"));
+
+        let match_iron = search_catalog(Some("node"), "iron", true);
+        assert_eq!(match_iron.len(), 2);
     }
 }
