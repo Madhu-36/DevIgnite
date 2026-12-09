@@ -948,6 +948,79 @@ pub fn delete_workspace_snapshot_cmd(name: String, state: State<'_, DbState>) ->
     Ok(())
 }
 
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct RuntimeVersionProbe {
+    pub tool_name: String,
+    pub version_output: String,
+    pub executable_path: String,
+    pub success: bool,
+}
+
+#[tauri::command]
+pub fn probe_runtime_version(
+    name: String,
+    version: Option<String>,
+    state: State<'_, DbState>,
+) -> Result<RuntimeVersionProbe> {
+    let norm_tool = name.trim().to_lowercase();
+    let version_arg = match norm_tool.as_str() {
+        "go" => "version",
+        "node" | "python" | "rust" => "--version",
+        _ => {
+            return Err(crate::error::AppError::Installation(format!(
+                "Unsupported runtime for probing: {}",
+                name
+            )))
+        }
+    };
+
+    let target_dir = {
+        let conn = state.conn.lock().map_err(|e| {
+            crate::error::AppError::Unknown(anyhow::anyhow!("Mutex poisoned: {}", e))
+        })?;
+        let runtimes = query_installed_runtimes(&conn)?;
+        let found = match version {
+            Some(ref ver) => runtimes
+                .into_iter()
+                .find(|r| r.tool_name.eq_ignore_ascii_case(&norm_tool) && r.version == *ver),
+            None => runtimes
+                .into_iter()
+                .find(|r| r.tool_name.eq_ignore_ascii_case(&norm_tool) && r.is_active),
+        };
+        found
+            .map(|r| std::path::PathBuf::from(r.path))
+            .ok_or_else(|| {
+                crate::error::AppError::Installation(format!(
+                    "No matching installation found for {}",
+                    norm_tool
+                ))
+            })?
+    };
+
+    let exe_path =
+        crate::sandbox::discover_tool_executable(&target_dir, &norm_tool).ok_or_else(|| {
+            crate::error::AppError::Installation(format!(
+                "Executable binary not found under {}",
+                target_dir.display()
+            ))
+        })?;
+
+    let output = std::process::Command::new(&exe_path)
+        .arg(version_arg)
+        .output()?;
+
+    let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let version_output = if !stdout.is_empty() { stdout } else { stderr };
+
+    Ok(RuntimeVersionProbe {
+        tool_name: norm_tool,
+        version_output,
+        executable_path: exe_path.to_string_lossy().into_owned(),
+        success: output.status.success(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
