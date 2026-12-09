@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from './Modal';
 import { invoke } from '@tauri-apps/api/core';
-import { Archive, Trash2, RefreshCw } from 'lucide-react';
+import { Archive, Trash2, RefreshCw, ShieldCheck, Copy, Check } from 'lucide-react';
 import { CacheEntry } from '../types';
 import { useDevIgniteStore } from '../store/useDevIgniteStore';
 
@@ -10,10 +10,19 @@ interface Props {
   onClose: () => void;
 }
 
+interface CacheHashResult {
+  filename: string;
+  sha256: string;
+  preview_entries: string[];
+}
+
 export const CacheManagerModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const { clearCache } = useDevIgniteStore();
   const [entries, setEntries] = useState<CacheEntry[]>([]);
   const [loading, setLoading] = useState(false);
+  const [hashInfo, setHashInfo] = useState<Record<string, CacheHashResult>>({});
+  const [verifying, setVerifying] = useState<string | null>(null);
+  const [copiedHash, setCopiedHash] = useState<string | null>(null);
 
   const loadEntries = async () => {
     setLoading(true);
@@ -33,6 +42,24 @@ export const CacheManagerModal: React.FC<Props> = ({ isOpen, onClose }) => {
     }
   }, [isOpen]);
 
+  const handleVerifyHash = async (filename: string) => {
+    setVerifying(filename);
+    try {
+      const res = await invoke<CacheHashResult>('verify_cache_entry_sha256', { filename });
+      setHashInfo((prev) => ({ ...prev, [filename]: res }));
+    } catch (e) {
+      console.error('Failed to verify archive hash:', e);
+    } finally {
+      setVerifying(null);
+    }
+  };
+
+  const handleCopySha = async (filename: string, sha256: string) => {
+    await navigator.clipboard.writeText(sha256);
+    setCopiedHash(filename);
+    setTimeout(() => setCopiedHash(null), 2000);
+  };
+
   const handleDeleteOne = async (filename: string) => {
     try {
       await invoke('delete_cache_entry', { filename });
@@ -44,6 +71,7 @@ export const CacheManagerModal: React.FC<Props> = ({ isOpen, onClose }) => {
 
   const handleClearAll = async () => {
     await clearCache();
+    setHashInfo({});
     await loadEntries();
   };
 
@@ -93,27 +121,65 @@ export const CacheManagerModal: React.FC<Props> = ({ isOpen, onClose }) => {
               Archive cache directory (~/.devignite/cache/) is empty.
             </div>
           ) : (
-            entries.map((entry) => (
-              <div
-                key={entry.filename}
-                className="bg-gray-900 border border-gray-800 p-3 rounded-lg flex items-center justify-between text-xs"
-              >
-                <div className="flex items-center space-x-2.5 min-w-0">
-                  <Archive size={15} className="text-amber-400 shrink-0" />
-                  <div className="min-w-0">
-                    <p className="font-mono font-medium text-white truncate">{entry.filename}</p>
-                    <p className="text-[11px] text-gray-500 font-mono">{formatBytes(entry.size_bytes)}</p>
-                  </div>
-                </div>
-                <button
-                  onClick={() => handleDeleteOne(entry.filename)}
-                  className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-900/30 rounded transition-colors shrink-0 ml-2"
-                  title="Delete archive"
+            entries.map((entry) => {
+              const verified = hashInfo[entry.filename];
+              return (
+                <div
+                  key={entry.filename}
+                  className="bg-gray-900 border border-gray-800 p-3 rounded-lg space-y-2 text-xs"
                 >
-                  <Trash2 size={14} />
-                </button>
-              </div>
-            ))
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center space-x-2.5 min-w-0">
+                      <Archive size={15} className="text-amber-400 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="font-mono font-medium text-white truncate">{entry.filename}</p>
+                        <p className="text-[11px] text-gray-500 font-mono">{formatBytes(entry.size_bytes)}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center space-x-1 shrink-0 ml-2">
+                      <button
+                        onClick={() => handleVerifyHash(entry.filename)}
+                        disabled={verifying === entry.filename}
+                        className="p-1.5 text-emerald-400 hover:text-emerald-300 hover:bg-emerald-900/30 rounded transition-colors disabled:opacity-50"
+                        title="Compute SHA-256 and inspect contents"
+                      >
+                        <ShieldCheck
+                          size={14}
+                          className={verifying === entry.filename ? 'animate-pulse' : ''}
+                        />
+                      </button>
+                      <button
+                        onClick={() => handleDeleteOne(entry.filename)}
+                        className="p-1.5 text-red-400 hover:text-red-300 hover:bg-red-900/30 rounded transition-colors"
+                        title="Delete archive"
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {verified && (
+                    <div className="bg-gray-950 border border-gray-800 rounded p-2 text-[11px] font-mono space-y-1">
+                      <div className="flex items-center justify-between text-emerald-300">
+                        <span className="truncate">SHA-256: {verified.sha256}</span>
+                        <button
+                          onClick={() => handleCopySha(entry.filename, verified.sha256)}
+                          className="ml-2 text-gray-400 hover:text-white shrink-0"
+                          title="Copy SHA-256"
+                        >
+                          {copiedHash === entry.filename ? <Check size={12} /> : <Copy size={12} />}
+                        </button>
+                      </div>
+                      {verified.preview_entries.length > 0 && (
+                        <p className="text-gray-500 truncate">
+                          Entries: {verified.preview_entries.join(', ')}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })
           )}
         </div>
       </div>
