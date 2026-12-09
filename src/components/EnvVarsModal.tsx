@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Modal } from './Modal';
 import { invoke } from '@tauri-apps/api/core';
-import { KeyRound, Plus, Trash2, Copy, Check } from 'lucide-react';
+import { KeyRound, Plus, Trash2, Copy, Check, Search, Edit2 } from 'lucide-react';
 import { SandboxEnvVar } from '../types';
 
 interface Props {
@@ -16,6 +16,7 @@ export const EnvVarsModal: React.FC<Props> = ({ isOpen, onClose }) => {
   const [envVars, setEnvVars] = useState<SandboxEnvVar[]>([]);
   const [varKey, setVarKey] = useState('');
   const [varValue, setVarValue] = useState('');
+  const [filterText, setFilterText] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -66,12 +67,23 @@ export const EnvVarsModal: React.FC<Props> = ({ isOpen, onClose }) => {
     }
   };
 
-  const handleCopyExports = () => {
-    const snippet = envVars.map((v) => `${v.var_key}=${v.var_value}`).join('\n');
-    navigator.clipboard.writeText(snippet);
+  const handleCopyExports = async () => {
+    try {
+      const dotenv = await invoke<string>('export_env_dotenv', { scope: selectedScope });
+      await navigator.clipboard.writeText(dotenv);
+    } catch {
+      const fallback = envVars.map((v) => `${v.var_key}=${v.var_value}`).join('\n');
+      await navigator.clipboard.writeText(fallback);
+    }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
+
+  const visibleVars = envVars.filter(
+    (v) =>
+      v.var_key.toLowerCase().includes(filterText.toLowerCase()) ||
+      v.var_value.toLowerCase().includes(filterText.toLowerCase())
+  );
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title="Sandboxed Environment Variables" maxWidth="max-w-xl">
@@ -100,7 +112,7 @@ export const EnvVarsModal: React.FC<Props> = ({ isOpen, onClose }) => {
               className="flex items-center space-x-1 text-xs text-gray-400 hover:text-white transition-colors"
             >
               {copied ? <Check size={13} className="text-green-400" /> : <Copy size={13} />}
-              <span>{copied ? 'Copied .env' : 'Copy .env'}</span>
+              <span>{copied ? 'Copied .env' : 'Export .env'}</span>
             </button>
           )}
         </div>
@@ -111,7 +123,7 @@ export const EnvVarsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           </div>
         )}
 
-        {/* Add Variable Form */}
+        {/* Add / Update Variable Form */}
         <div className="flex space-x-2">
           <input
             type="text"
@@ -137,16 +149,29 @@ export const EnvVarsModal: React.FC<Props> = ({ isOpen, onClose }) => {
           </button>
         </div>
 
+        {envVars.length > 0 && (
+          <div className="relative">
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+            <input
+              type="text"
+              value={filterText}
+              onChange={(e) => setFilterText(e.target.value)}
+              placeholder="Filter keys or values..."
+              className="w-full bg-gray-950 border border-gray-800 rounded-lg pl-8 pr-3 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500"
+            />
+          </div>
+        )}
+
         {/* Variable List */}
-        <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+        <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
           {loading ? (
             <div className="p-6 text-center text-xs text-gray-400">Loading variables...</div>
-          ) : envVars.length === 0 ? (
+          ) : visibleVars.length === 0 ? (
             <div className="p-6 text-center text-xs text-gray-400 bg-gray-900/50 rounded-lg border border-gray-800 border-dashed">
-              No sandboxed variables defined for scope "{selectedScope}".
+              No sandboxed variables matching filter for "{selectedScope}".
             </div>
           ) : (
-            envVars.map((item) => (
+            visibleVars.map((item) => (
               <div
                 key={item.id}
                 className="bg-gray-900 border border-gray-800 p-2.5 rounded-lg flex items-center justify-between text-xs"
@@ -157,13 +182,25 @@ export const EnvVarsModal: React.FC<Props> = ({ isOpen, onClose }) => {
                   <span className="text-gray-500">=</span>
                   <span className="font-mono text-gray-300 truncate">{item.var_value}</span>
                 </div>
-                <button
-                  onClick={() => handleDelete(item.var_key)}
-                  className="p-1 text-red-400 hover:text-red-300 hover:bg-red-900/30 rounded transition-colors shrink-0 ml-2"
-                  title="Remove variable"
-                >
-                  <Trash2 size={13} />
-                </button>
+                <div className="flex items-center space-x-1 shrink-0 ml-2">
+                  <button
+                    onClick={() => {
+                      setVarKey(item.var_key);
+                      setVarValue(item.var_value);
+                    }}
+                    className="p-1 text-gray-400 hover:text-white hover:bg-gray-800 rounded transition-colors"
+                    title="Edit variable"
+                  >
+                    <Edit2 size={13} />
+                  </button>
+                  <button
+                    onClick={() => handleDelete(item.var_key)}
+                    className="p-1 text-red-400 hover:text-red-300 hover:bg-red-900/30 rounded transition-colors"
+                    title="Remove variable"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
               </div>
             ))
           )}
