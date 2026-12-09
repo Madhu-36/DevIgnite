@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 set -e
 
+echo "===> Checking Rust Formatting..."
+cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check
+
 echo "===> Running Rust Backend Unit Tests..."
 cargo test --manifest-path src-tauri/Cargo.toml
 
