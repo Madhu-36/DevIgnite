@@ -2,8 +2,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use devignite::cli::{
-    execute_cache_clear, execute_doctor, execute_env, execute_list, execute_pin, execute_use,
-    parse_cli_args, print_help, CliCommand,
+    execute_cache_clear, execute_doctor, execute_env, execute_export_env, execute_list,
+    execute_pin, execute_snapshot, execute_use, parse_cli_args, print_help, CliCommand,
 };
 
 fn main() {
@@ -38,6 +38,18 @@ fn main() {
         CliCommand::Env { scope } => {
             if let Err(err) = execute_env(scope.as_deref()) {
                 eprintln!("Error reading env vars: {}", err);
+                std::process::exit(1);
+            }
+        }
+        CliCommand::ExportEnv { scope } => {
+            if let Err(err) = execute_export_env(scope.as_deref()) {
+                eprintln!("Error exporting env vars: {}", err);
+                std::process::exit(1);
+            }
+        }
+        CliCommand::Snapshot { name } => {
+            if let Err(err) = execute_snapshot(&name) {
+                eprintln!("Error creating snapshot: {}", err);
                 std::process::exit(1);
             }
         }

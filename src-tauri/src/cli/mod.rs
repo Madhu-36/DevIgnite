@@ -1,7 +1,9 @@
+use crate::commands::query_installed_runtimes;
 use crate::db;
 use crate::doctor;
 use crate::error::{AppError, Result};
 use crate::sandbox;
+use crate::snapshot;
 use std::path::PathBuf;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -12,6 +14,8 @@ pub enum CliCommand {
     Use { tool: String, version: String },
     Pin { tool: String, version: String },
     Env { scope: Option<String> },
+    ExportEnv { scope: Option<String> },
+    Snapshot { name: String },
     CacheClear,
     Doctor,
     RunGui,
@@ -49,6 +53,18 @@ pub fn parse_cli_args(args: &[String]) -> CliCommand {
         "env" => CliCommand::Env {
             scope: args.get(2).map(|s| s.to_lowercase()),
         },
+        "export-env" => CliCommand::ExportEnv {
+            scope: args.get(2).map(|s| s.to_lowercase()),
+        },
+        "snapshot" => {
+            if args.len() >= 3 {
+                CliCommand::Snapshot {
+                    name: args[2].clone(),
+                }
+            } else {
+                CliCommand::Help
+            }
+        }
         "cache-clear" => CliCommand::CacheClear,
         "doctor" | "diagnose" => CliCommand::Doctor,
         _ => CliCommand::RunGui,
@@ -79,6 +95,8 @@ COMMANDS:
     use <tool> <version>        Switch active runtime symlink
     pin <tool> <version>        Pin default version for a runtime
     env [scope]                 List sandboxed environment variables
+    export-env [scope]          Print .env exports for sandboxed variables
+    snapshot <name>             Capture active workspace snapshot in SQLite
     cache-clear                 Flush cached runtime download archives
     doctor, diagnose            Run integrity checks and diagnostics
     version, -v, --version      Display DevIgnite version
@@ -242,6 +260,32 @@ pub fn execute_cache_clear() -> Result<()> {
     Ok(())
 }
 
+pub fn execute_export_env(scope: Option<&str>) -> Result<()> {
+    let root = get_devignite_root();
+    let conn = db::init_db(root.join("devignite.db"))?;
+    let vars = db::list_env_vars(&conn, scope)?;
+    for v in vars {
+        println!("{}={}", v.var_key, v.var_value);
+    }
+    Ok(())
+}
+
+pub fn execute_snapshot(name: &str) -> Result<()> {
+    let root = get_devignite_root();
+    let conn = db::init_db(root.join("devignite.db"))?;
+    let runtimes = query_installed_runtimes(&conn)?;
+    let env_vars = db::list_env_vars(&conn, Some("global"))?;
+    let snap = snapshot::build_snapshot(&runtimes, &env_vars);
+    let json = serde_json::to_string_pretty(&snap).map_err(|e| AppError::Unknown(e.into()))?;
+    db::save_workspace_snapshot(&conn, name, &json, snap.runtimes.len() as i64)?;
+    println!(
+        "[OK] Saved workspace snapshot '{}' ({} active runtimes)",
+        name,
+        snap.runtimes.len()
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -319,5 +363,21 @@ mod tests {
 
         let cache_args = vec!["devignite".into(), "cache-clear".into()];
         assert_eq!(parse_cli_args(&cache_args), CliCommand::CacheClear);
+
+        let snap_args = vec!["devignite".into(), "snapshot".into(), "ci-v1".into()];
+        assert_eq!(
+            parse_cli_args(&snap_args),
+            CliCommand::Snapshot {
+                name: "ci-v1".into()
+            }
+        );
+
+        let export_args = vec!["devignite".into(), "export-env".into(), "GLOBAL".into()];
+        assert_eq!(
+            parse_cli_args(&export_args),
+            CliCommand::ExportEnv {
+                scope: Some("global".into())
+            }
+        );
     }
 }
